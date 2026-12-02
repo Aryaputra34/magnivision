@@ -7,22 +7,29 @@ import { mediamtxPaths } from '../mediamtx/paths';
 import { ModelsService } from '../models/models.service';
 import { PrismaService } from '../prisma/prisma.service';
 
-export type EngineCamera = {
-  id: string;
-  name: string;
+export type EngineCameraUseCase = {
   useCase: string;
-  /** Camera.activeVersion. */
+  /** CameraUseCase.activeVersion. */
   version: number;
   /** Of that version. */
   schemaVersion: number;
+  targetFps: number;
   /** The active version's settings with schema defaults filled in. */
   settings: Record<string, unknown>;
-  /** Contains credentials (the camera's or MediaMTX's). Never log it. */
-  sourceUrl: string;
-  targetFps: number;
-  nxCameraId: string | null;
   /** `path` is relative to the models directory: the registry row of `model_id`, else `model_name`. */
   model: { path: string; imgsz: number | [number, number] };
+};
+
+export type EngineCamera = {
+  id: string;
+  name: string;
+  /** Contains credentials (the camera's or MediaMTX's). Never log it. */
+  sourceUrl: string;
+  /** Stream decode ceiling: max(camera.targetFps, ...activeUseCases.targetFps). */
+  streamFps: number;
+  nxCameraId: string | null;
+  /** Only enabled use cases, sorted by useCase id. Empty when none are enabled. */
+  useCases: EngineCameraUseCase[];
 };
 
 @Injectable()
@@ -53,46 +60,73 @@ export class EngineCamerasService {
     );
   }
 
-  /** The enabled cameras of an engine group, sorted by id. */
+  /** The enabled cameras of an engine group, sorted by id, each with its enabled use cases. */
   async snapshot(group: string): Promise<EngineCamera[]> {
     const cameras = await this.prisma.camera.findMany({
       where: { enabled: true, engineGroup: group },
+      include: {
+        useCases: {
+          where: { enabled: true },
+          orderBy: { useCase: 'asc' },
+        },
+      },
       orderBy: { id: 'asc' },
     });
     if (cameras.length === 0) return [];
-    const versions = await this.prisma.cameraConfigVersion.findMany({
-      where: {
-        OR: cameras.map((c) => ({ cameraId: c.id, version: c.activeVersion })),
-      },
-    });
-    const byCamera = new Map(versions.map((v) => [v.cameraId, v]));
+
+    const activeUseCases = cameras.flatMap((c) => c.useCases);
+    const versions =
+      activeUseCases.length > 0
+        ? await this.prisma.cameraUseCaseConfigVersion.findMany({
+            where: {
+              OR: activeUseCases.map((uc) => ({
+                cameraUseCaseId: uc.id,
+                version: uc.activeVersion,
+              })),
+            },
+          })
+        : [];
+    const byUseCaseId = new Map(versions.map((v) => [v.cameraUseCaseId, v]));
 
     const out: EngineCamera[] = [];
     for (const camera of cameras) {
-      const active = byCamera.get(camera.id);
-      if (!active) continue; // cannot happen: activeVersion always names a stored version
-      const settings = this.contracts.validator.withDefaults(
-        camera.useCase,
-        active.settings as object,
-      ) as Record<string, unknown>;
-      const modelId = settings.model_id as string | undefined;
-      const registryFile = modelId
-        ? await this.models.resolvePath(modelId)
-        : null;
+      const useCases: EngineCameraUseCase[] = [];
+      for (const uc of camera.useCases) {
+        const active = byUseCaseId.get(uc.id);
+        if (!active) continue; // activeVersion always names a stored version
+        const settings = this.contracts.validator.withDefaults(
+          uc.useCase,
+          active.settings as object,
+        ) as Record<string, unknown>;
+        const modelId = settings.model_id as string | undefined;
+        const registryFile = modelId
+          ? await this.models.resolvePath(modelId)
+          : null;
+        useCases.push({
+          useCase: uc.useCase,
+          version: uc.activeVersion,
+          schemaVersion: active.schemaVersion,
+          targetFps: uc.targetFps,
+          settings,
+          model: {
+            path: registryFile ?? (settings.model_name as string),
+            imgsz: settings.imgsz as number | [number, number],
+          },
+        });
+      }
+
+      const streamFps =
+        useCases.length > 0
+          ? Math.max(camera.targetFps, ...useCases.map((u) => u.targetFps))
+          : camera.targetFps;
+
       out.push({
         id: camera.id,
         name: camera.name,
-        useCase: camera.useCase,
-        version: camera.activeVersion,
-        schemaVersion: active.schemaVersion,
-        settings,
         sourceUrl: this.sourceUrl(camera),
-        targetFps: camera.targetFps,
+        streamFps,
         nxCameraId: camera.nxCameraId,
-        model: {
-          path: registryFile ?? (settings.model_name as string),
-          imgsz: settings.imgsz as number | [number, number],
-        },
+        useCases,
       });
     }
     return out;

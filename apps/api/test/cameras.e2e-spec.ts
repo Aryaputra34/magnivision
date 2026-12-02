@@ -15,12 +15,16 @@ const body = (over: Record<string, unknown> = {}) => ({
   id: 'cam_test_01',
   name: 'Cashier 1',
   area: 'Shop',
-  useCase: 'cashier_presence',
   sourceType: 'RTSP',
   mainStreamUrl: URL_MAIN,
   subStreamUrl: URL_SUB,
   targetFps: 5,
-  settings: validSettings('cashier_presence'),
+  useCases: [
+    {
+      useCase: 'cashier_presence',
+      settings: validSettings('cashier_presence'),
+    },
+  ],
   ...over,
 });
 
@@ -48,30 +52,84 @@ describe('cameras', () => {
       .send(body(over));
   };
 
-  it('SUPERADMIN creates a cashier camera with the valid example settings → 201; the stored row contains no "rtsp://" and not the password', async () => {
+  it('SUPERADMIN creates a camera with initial useCase → 201; the stored row contains no "rtsp://" and not the password', async () => {
     const res = await create();
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
       id: 'cam_test_01',
-      activeVersion: 1,
       mainStreamUrl: URL_MAIN,
       subStreamUrl: URL_SUB,
       enabled: true,
+      useCases: [
+        {
+          useCase: 'cashier_presence',
+          enabled: true,
+          targetFps: 2,
+          activeVersion: 1,
+        },
+      ],
     });
     const rows = await ownerQuery('SELECT * FROM "Camera"');
     expect(rows).toHaveLength(1);
     const text = JSON.stringify(rows);
     expect(text).not.toContain('rtsp://');
     expect(text).not.toContain('hunter2pw');
-    const versions = await prisma.cameraConfigVersion.findMany();
+    const versions = await prisma.cameraUseCaseConfigVersion.findMany();
     expect(versions).toHaveLength(1);
     expect(versions[0]).toMatchObject({
       version: 1,
-      useCase: 'cashier_presence',
       authorType: 'user',
       authorName: 'Test SUPERADMIN',
     });
     expect(versions[0].schemaVersion).toBeGreaterThanOrEqual(1);
+  });
+
+  it('SUPERADMIN can create a physical camera with no initial useCases', async () => {
+    const res = await create({ useCases: undefined });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      id: 'cam_test_01',
+      useCases: [],
+    });
+  });
+
+  it('rejects duplicate useCases or exceeding SiteSettings.maxUseCasesPerCamera on create', async () => {
+    const dup = await create({
+      useCases: [
+        {
+          useCase: 'cashier_presence',
+          settings: validSettings('cashier_presence'),
+        },
+        {
+          useCase: 'cashier_presence',
+          settings: validSettings('cashier_presence'),
+        },
+      ],
+    });
+    expect(dup.status).toBe(409);
+    expect(dup.body).toMatchObject({ code: 'USE_CASE_ALREADY_ATTACHED' });
+
+    const tooMany = await create({
+      useCases: [
+        {
+          useCase: 'cashier_presence',
+          settings: validSettings('cashier_presence'),
+        },
+        { useCase: 'vehicle_gate', settings: validSettings('vehicle_gate') },
+        { useCase: 'horse_riding', settings: validSettings('horse_riding') },
+        {
+          useCase: 'restaurant_counter',
+          settings: validSettings('restaurant_counter'),
+        },
+        {
+          useCase: 'restaurant_table',
+          settings: validSettings('restaurant_table'),
+        },
+      ],
+    });
+    expect(tooMany.status).toBe(409);
+    expect(tooMany.body).toMatchObject({ code: 'MAX_USE_CASES_REACHED' });
+    expect(await prisma.camera.count()).toBe(0);
   });
 
   it('accepts null for optional fields (import shape) and FILE sources', async () => {
@@ -128,10 +186,11 @@ describe('cameras', () => {
       .get('/api/v1/cameras')
       .set('Cookie', usr.cookie)
       .expect(200);
-    const list = u.body as { id: string }[];
+    const list = u.body as { id: string; useCases: unknown[] }[];
     expect(list.map((c) => c.id)).toEqual(['cam_a_00', 'cam_test_01']);
     expect(list[0]).not.toHaveProperty('recording');
     expect(list[0]).not.toHaveProperty('targetFps');
+    expect(list[0].useCases).toHaveLength(1);
 
     await http()
       .get('/api/v1/cameras/nope_cam')
@@ -143,7 +202,9 @@ describe('cameras', () => {
   it('settings with clerk_zone point 1.2 → 400 with errors[0].path "/clerk_zone/0/0"', async () => {
     const settings = validSettings('cashier_presence');
     (settings.clerk_zone as number[][])[0][0] = 1.2;
-    const res = await create({ settings });
+    const res = await create({
+      useCases: [{ useCase: 'cashier_presence', settings }],
+    });
     expect(res.status).toBe(400);
     const b = res.body as { errors: { path: string }[] };
     expect(b.errors[0].path).toBe('/clerk_zone/0/0');
@@ -151,8 +212,30 @@ describe('cameras', () => {
   });
 
   it('useCase "system" or "nope" → 400', async () => {
-    expect((await create({ useCase: 'system' })).status).toBe(400);
-    expect((await create({ useCase: 'nope' })).status).toBe(400);
+    expect(
+      (
+        await create({
+          useCases: [
+            {
+              useCase: 'system',
+              settings: validSettings('cashier_presence'),
+            },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await create({
+          useCases: [
+            {
+              useCase: 'nope',
+              settings: validSettings('cashier_presence'),
+            },
+          ],
+        })
+      ).status,
+    ).toBe(400);
   });
 
   it('duplicate id → 409', async () => {
@@ -181,7 +264,6 @@ describe('cameras', () => {
     expect(row.targetFps).toBe(5);
 
     await patch({ name: 'Again', targetFps: 5 }).expect(200);
-    // URLs are never compared for a manager: any value is 403, so no equality oracle
     for (const b of [
       { mainStreamUrl: URL_MAIN },
       { mainStreamUrl: URL_SUB },
@@ -226,7 +308,7 @@ describe('cameras', () => {
       for (let i = 0; i < 100 && messages.length < 1; i++) {
         await new Promise((r) => setTimeout(r, 20));
       }
-      expect(messages).toEqual(['{"cameraId":"cam_test_01","version":1}']);
+      expect(messages).toEqual(['{"cameraId":"cam_test_01","version":null}']);
       const view = await http()
         .get('/api/v1/cameras/cam_test_01')
         .set('Cookie', mgr.cookie)
@@ -303,10 +385,10 @@ describe('cameras', () => {
       }
     };
 
-    it('create publishes cfg:changed {"cameraId":"cam_test_01","version":1}; update repeats it; delete publishes version null', async () => {
+    it('create, update and delete publish camera-level cfg:changed notices', async () => {
       await create();
       await waitFor(1);
-      expect(messages[0]).toBe('{"cameraId":"cam_test_01","version":1}');
+      expect(messages[0]).toBe('{"cameraId":"cam_test_01","version":null}');
 
       const { cookie } = await asRole(app, 'SUPERADMIN');
       await http()
@@ -320,8 +402,8 @@ describe('cameras', () => {
         .expect(204);
       await waitFor(3);
       expect(messages).toEqual([
-        '{"cameraId":"cam_test_01","version":1}',
-        '{"cameraId":"cam_test_01","version":1}',
+        '{"cameraId":"cam_test_01","version":null}',
+        '{"cameraId":"cam_test_01","version":null}',
         '{"cameraId":"cam_test_01","version":null}',
       ]);
     });
@@ -349,7 +431,8 @@ describe('cameras', () => {
       .set('Cookie', cookie)
       .expect(204);
     expect(await prisma.camera.count()).toBe(0);
-    expect(await prisma.cameraConfigVersion.count()).toBe(0);
+    expect(await prisma.cameraUseCase.count()).toBe(0);
+    expect(await prisma.cameraUseCaseConfigVersion.count()).toBe(0);
     await http()
       .delete('/api/v1/cameras/cam_test_01')
       .set('Cookie', cookie)

@@ -1,4 +1,8 @@
 {
   "label": "System",
-  "schemaVersion": 1
+  "description": "Platform and camera health events (offline, disk warnings, engine lifecycle).",
+  "category": "system",
+  "schemaVersion": 1,
+  "defaultFps": null,
+  "summary": []
 }

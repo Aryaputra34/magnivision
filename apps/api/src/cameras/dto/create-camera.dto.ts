@@ -1,19 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsEnum,
-  IsObject,
   IsString,
   Matches,
   MaxLength,
   MinLength,
-  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { SourceType } from '../../generated/prisma/enums';
 import {
   CAMERA_ID_NOT_SUB,
   CAMERA_ID_PATTERN,
   CameraFieldsDto,
+  Optional,
 } from './camera-fields.dto';
+import { AttachCameraUseCaseDto } from './camera-usecase.dto';
 
 export class CreateCameraDto extends CameraFieldsDto {
   @ApiProperty({ pattern: CAMERA_ID_PATTERN.source })
@@ -27,10 +30,6 @@ export class CreateCameraDto extends CameraFieldsDto {
   @MinLength(1)
   @MaxLength(100)
   name!: string;
-
-  @ApiProperty({ description: 'An assignable use case (not "system")' })
-  @IsString()
-  useCase!: string;
 
   @ApiProperty({ enum: SourceType, enumName: 'SourceType' })
   @IsEnum(SourceType)
@@ -46,15 +45,13 @@ export class CreateCameraDto extends CameraFieldsDto {
   @MaxLength(2000)
   mainStreamUrl!: string;
 
-  @ApiProperty({
-    description: 'Validated against the use case settings schema',
+  @ApiPropertyOptional({
+    type: [AttachCameraUseCaseDto],
+    description: 'Optional initial use cases to attach to this camera',
   })
-  @IsObject()
-  settings!: Record<string, unknown>;
-
-  @ApiPropertyOptional({ maxLength: 500 })
-  @ValidateIf((_o, v) => v !== undefined)
-  @IsString()
-  @MaxLength(500)
-  note?: string;
+  @Optional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AttachCameraUseCaseDto)
+  useCases?: AttachCameraUseCaseDto[];
 }

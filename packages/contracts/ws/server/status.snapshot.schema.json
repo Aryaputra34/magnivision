@@ -28,6 +28,43 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "CameraUseCaseStatus": {
+      "title": "CameraUseCaseStatus",
+      "description": "Per-use-case runtime status published inside cam:{id}:status `useCases`.",
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string"
+        },
+        "fps": {
+          "type": "number"
+        },
+        "appliedVersion": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "configError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "live": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "state",
+        "fps",
+        "appliedVersion",
+        "configError",
+        "live"
+      ],
+      "additionalProperties": false
+    },
     "CameraStatus": {
       "title": "CameraStatus",
       "description": "What the engine publishes in cam:{id}:status. Times are epoch milliseconds.",
@@ -45,38 +82,26 @@
             "null"
           ]
         },
-        "appliedVersion": {
-          "type": [
-            "integer",
-            "null"
-          ]
-        },
-        "configError": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
         "restarts": {
           "type": "integer"
         },
-        "live": {
-          "type": "object",
-          "additionalProperties": true
-        },
         "updatedAt": {
           "type": "number"
+        },
+        "useCases": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/CameraUseCaseStatus"
+          }
         }
       },
       "required": [
         "state",
         "fps",
         "lastFrameAt",
-        "appliedVersion",
-        "configError",
         "restarts",
-        "live",
-        "updatedAt"
+        "updatedAt",
+        "useCases"
       ],
       "additionalProperties": false
     }

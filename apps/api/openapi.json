@@ -2246,12 +2246,309 @@
         ]
       }
     },
-    "/api/v1/cameras/{id}/config": {
+    "/api/v1/cameras/{id}/usecases": {
+      "post": {
+        "operationId": "cameraUseCasesAttach",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachCameraUseCaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraUseCaseViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Use case already attached (USE_CASE_ALREADY_ATTACHED) or active limit reached (MAX_USE_CASES_REACHED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CameraUseCases"
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/usecases/{useCase}": {
+      "patch": {
+        "operationId": "cameraUseCasesUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCameraUseCaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraUseCaseViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Enabling exceeds SiteSettings.maxUseCasesPerCamera (MAX_USE_CASES_REACHED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "MANAGER may toggle `enabled`; changing `targetFps` requires SUPERADMIN.",
+        "tags": [
+          "CameraUseCases"
+        ]
+      },
+      "delete": {
+        "operationId": "cameraUseCasesDetach",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Removes the attachment and its config versions; historical events/intervals/metrics remain intact.",
+        "tags": [
+          "CameraUseCases"
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/usecases/{useCase}/config": {
       "get": {
         "operationId": "cameraConfigActive",
         "parameters": [
           {
             "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
             "required": true,
             "in": "path",
             "schema": {
@@ -2326,11 +2623,19 @@
           "CameraConfig"
         ]
       },
-      "post": {
+      "put": {
         "operationId": "cameraConfigSave",
         "parameters": [
           {
             "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
             "required": true,
             "in": "path",
             "schema": {
@@ -2349,7 +2654,7 @@
           }
         },
         "responses": {
-          "201": {
+          "200": {
             "description": "",
             "content": {
               "application/json": {
@@ -2425,12 +2730,20 @@
         ]
       }
     },
-    "/api/v1/cameras/{id}/config/versions": {
+    "/api/v1/cameras/{id}/usecases/{useCase}/config/versions": {
       "get": {
         "operationId": "cameraConfigList",
         "parameters": [
           {
             "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
             "required": true,
             "in": "path",
             "schema": {
@@ -2508,12 +2821,20 @@
         ]
       }
     },
-    "/api/v1/cameras/{id}/config/versions/{version}": {
+    "/api/v1/cameras/{id}/usecases/{useCase}/config/versions/{version}": {
       "get": {
         "operationId": "cameraConfigGet",
         "parameters": [
           {
             "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
             "required": true,
             "in": "path",
             "schema": {
@@ -2596,12 +2917,20 @@
         ]
       }
     },
-    "/api/v1/cameras/{id}/config/rollback": {
+    "/api/v1/cameras/{id}/usecases/{useCase}/config/rollback": {
       "post": {
         "operationId": "cameraConfigRollback",
         "parameters": [
           {
             "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
             "required": true,
             "in": "path",
             "schema": {
@@ -3166,15 +3495,24 @@
         ]
       }
     },
-    "/media/debug/{id}": {
+    "/media/debug/{cameraId}/{useCase}": {
       "get": {
         "operationId": "mediaDebug",
         "parameters": [
           {
-            "name": "id",
+            "name": "cameraId",
             "required": true,
             "in": "path",
             "description": "Camera id to stream debug MJPEG frames for",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": true,
+            "in": "path",
+            "description": "Attached use case id to stream debug frames for",
             "schema": {
               "type": "string"
             }
@@ -3182,7 +3520,7 @@
         ],
         "responses": {
           "200": {
-            "description": "MJPEG stream of engine debug frames",
+            "description": "MJPEG stream of engine debug frames for one camera use case",
             "content": {
               "multipart/x-mixed-replace": {
                 "schema": {
@@ -5262,6 +5600,12 @@
             "example": "Asia/Jakarta",
             "description": "IANA zone"
           },
+          "maxUseCasesPerCamera": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 16,
+            "description": "Maximum enabled use cases per camera (soft limit)"
+          },
           "recordingRetentionDays": {
             "type": "number",
             "minimum": 1,
@@ -5288,6 +5632,7 @@
           "brandSubtitle",
           "brandLogoUrl",
           "timeZone",
+          "maxUseCasesPerCamera",
           "recordingRetentionDays",
           "snapshotRetentionDays",
           "auditSnapshotRetentionDays",
@@ -5317,6 +5662,12 @@
           "timeZone": {
             "type": "string",
             "example": "Asia/Jakarta"
+          },
+          "maxUseCasesPerCamera": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 16,
+            "description": "Maximum enabled use cases per camera (soft limit)"
           },
           "recordingRetentionDays": {
             "type": "number",
@@ -5411,6 +5762,8 @@
           "WRONG_PASSWORD",
           "LAST_SUPERADMIN",
           "CAMERA_HAS_DATA",
+          "USE_CASE_ALREADY_ATTACHED",
+          "MAX_USE_CASES_REACHED",
           "MODEL_IN_USE",
           "ACCOUNT_LOCKED",
           "TOO_LARGE",
@@ -6015,6 +6368,43 @@
           "revokedAt"
         ]
       },
+      "CameraUseCaseViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "useCase": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "targetFps": {
+            "type": "number"
+          },
+          "activeVersion": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "useCase",
+          "enabled",
+          "targetFps",
+          "activeVersion",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "LiveUrlsDto": {
         "type": "object",
         "properties": {
@@ -6089,6 +6479,13 @@
       "CameraViewDto": {
         "type": "object",
         "properties": {
+          "useCases": {
+            "description": "Attached use cases, sorted by useCase id",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameraUseCaseViewDto"
+            }
+          },
           "liveUrls": {
             "nullable": true,
             "description": "Null for FILE or disabled cameras, and when the API has no MediaMTX configured (demo profile). The frontend never builds MediaMTX paths itself.",
@@ -6136,14 +6533,8 @@
             "type": "string",
             "nullable": true
           },
-          "useCase": {
-            "type": "string"
-          },
           "enabled": {
             "type": "boolean"
-          },
-          "activeVersion": {
-            "type": "number"
           },
           "targetFps": {
             "type": "number"
@@ -6170,13 +6561,12 @@
           }
         },
         "required": [
+          "useCases",
           "liveUrls",
           "id",
           "name",
           "area",
-          "useCase",
-          "enabled",
-          "activeVersion"
+          "enabled"
         ]
       },
       "StreamPathInfoDto": {
@@ -6329,6 +6719,38 @@
           }
         }
       },
+      "AttachCameraUseCaseDto": {
+        "type": "object",
+        "properties": {
+          "useCase": {
+            "type": "string",
+            "description": "An assignable use case (not \"system\")"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "targetFps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Target inference FPS; defaults to the use case defaultFps"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Validated against the use case settings schema"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "useCase",
+          "settings"
+        ]
+      },
       "CreateCameraDto": {
         "type": "object",
         "properties": {
@@ -6392,10 +6814,6 @@
             "minLength": 1,
             "maxLength": 100
           },
-          "useCase": {
-            "type": "string",
-            "description": "An assignable use case (not \"system\")"
-          },
           "sourceType": {
             "allOf": [
               {
@@ -6409,23 +6827,19 @@
             "maxLength": 2000,
             "description": "rtsp:// or rtsps:// unless sourceType is FILE. Stored encrypted."
           },
-          "settings": {
-            "type": "object",
-            "additionalProperties": true,
-            "description": "Validated against the use case settings schema"
-          },
-          "note": {
-            "type": "string",
-            "maxLength": 500
+          "useCases": {
+            "description": "Optional initial use cases to attach to this camera",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachCameraUseCaseDto"
+            }
           }
         },
         "required": [
           "id",
           "name",
-          "useCase",
           "sourceType",
-          "mainStreamUrl",
-          "settings"
+          "mainStreamUrl"
         ]
       },
       "UpdateCameraDto": {
@@ -6498,6 +6912,20 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 2000
+          }
+        }
+      },
+      "UpdateCameraUseCaseDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "targetFps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 30,
+            "description": "Target inference FPS for this use case. SUPERADMIN only."
           }
         }
       },
@@ -6600,7 +7028,7 @@
           },
           "path": {
             "type": "string",
-            "description": "JSON pointer into the settings; `/useCase` for a use case switch."
+            "description": "JSON pointer into the settings."
           }
         },
         "required": [
@@ -6661,10 +7089,6 @@
             "minimum": 1,
             "description": "The version this edit started from"
           },
-          "useCase": {
-            "type": "string",
-            "description": "Changing it needs SUPERADMIN"
-          },
           "settings": {
             "type": "object",
             "additionalProperties": true,
@@ -6709,9 +7133,19 @@
           "version"
         ]
       },
-      "CameraStatusDto": {
+      "CameraUseCaseStatusDto": {
         "type": "object",
         "properties": {
+          "appliedVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "The config version the engine runs for this use case; null until reported."
+          },
+          "configError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the engine rejected the latest config; null when accepted."
+          },
           "live": {
             "type": "object",
             "additionalProperties": true,
@@ -6722,20 +7156,35 @@
           },
           "fps": {
             "type": "number"
-          },
+          }
+        },
+        "required": [
+          "appliedVersion",
+          "configError",
+          "live",
+          "state",
+          "fps"
+        ]
+      },
+      "CameraStatusDto": {
+        "type": "object",
+        "properties": {
           "lastFrameAt": {
             "type": "number",
             "nullable": true
           },
-          "appliedVersion": {
-            "type": "number",
-            "nullable": true,
-            "description": "The config version the engine runs; null until it reports one."
+          "useCases": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CameraUseCaseStatusDto"
+            },
+            "description": "Per-use-case runtime status keyed by useCase id"
           },
-          "configError": {
-            "type": "string",
-            "nullable": true,
-            "description": "Why the engine rejected the latest config; null when it accepted it."
+          "state": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "number"
           },
           "restarts": {
             "type": "number"
@@ -6745,12 +7194,10 @@
           }
         },
         "required": [
-          "live",
+          "lastFrameAt",
+          "useCases",
           "state",
           "fps",
-          "lastFrameAt",
-          "appliedVersion",
-          "configError",
           "restarts",
           "updatedAt"
         ]
@@ -7394,6 +7841,49 @@
           "fileUrl"
         ]
       },
+      "UseCaseSummaryKind": {
+        "type": "string",
+        "enum": [
+          "counter",
+          "gauge",
+          "status",
+          "text"
+        ]
+      },
+      "UseCaseSummaryItemDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UseCaseSummaryKind"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "toneMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional status-value to badge-tone mapping (ok | warning | critical | neutral)"
+          },
+          "field": {
+            "type": "string",
+            "description": "Key in the use case's `live` payload (validated against liveSchema)."
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "field",
+          "label"
+        ]
+      },
       "UseCaseEventDto": {
         "type": "object",
         "properties": {
@@ -7452,6 +7942,23 @@
       "UseCaseDto": {
         "type": "object",
         "properties": {
+          "defaultFps": {
+            "type": "number",
+            "nullable": true,
+            "description": "Default inference FPS; null for non-assignable use cases"
+          },
+          "summary": {
+            "description": "Key live fields rendered on camera cards",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseSummaryItemDto"
+            }
+          },
+          "quota": {
+            "type": "number",
+            "nullable": true,
+            "description": "Licensed quota across all cameras; null means unlimited"
+          },
           "settingsSchema": {
             "type": "object",
             "nullable": true,
@@ -7488,15 +7995,32 @@
           "label": {
             "type": "string"
           },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
           "schemaVersion": {
             "type": "number"
           },
           "assignable": {
             "type": "boolean",
             "description": "False for `system`, which has no settings and cannot be given to a camera."
+          },
+          "licensed": {
+            "type": "boolean",
+            "description": "True when the use case is licensed (all assignable use cases until P2A license gating)."
+          },
+          "used": {
+            "type": "number",
+            "description": "Number of enabled CameraUseCase assignments currently using this use case."
           }
         },
         "required": [
+          "defaultFps",
+          "summary",
+          "quota",
           "settingsSchema",
           "liveSchema",
           "events",
@@ -7504,8 +8028,12 @@
           "metrics",
           "id",
           "label",
+          "description",
+          "category",
           "schemaVersion",
-          "assignable"
+          "assignable",
+          "licensed",
+          "used"
         ]
       }
     }

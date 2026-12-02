@@ -47,6 +47,7 @@ describe('/api/v1/site-settings', () => {
       brandSubtitle: null,
       brandLogoUrl: null,
       timeZone: 'Asia/Jakarta',
+      maxUseCasesPerCamera: 4,
       recordingRetentionDays: 7,
       snapshotRetentionDays: 90,
       auditSnapshotRetentionDays: 365,
@@ -54,7 +55,7 @@ describe('/api/v1/site-settings', () => {
     });
   });
 
-  it('PATCH as a MANAGER → 403; bad zone → 400 at /timeZone; 0 days → 400; bad logo URL → 400', async () => {
+  it('PATCH as a MANAGER → 403; bad zone → 400 at /timeZone; 0 days → 400; bad logo URL → 400; invalid maxUseCasesPerCamera → 400', async () => {
     await patch({ siteName: 'X' }, manager).expect(403);
     const zone = await patch({ timeZone: 'Mars/Base' }).expect(400);
     expect(zone.body).toMatchObject({
@@ -70,6 +71,14 @@ describe('/api/v1/site-settings', () => {
     );
     expect(logo.body).toMatchObject({
       errors: [{ path: '/brandLogoUrl' }],
+    });
+    const maxLow = await patch({ maxUseCasesPerCamera: 0 }).expect(400);
+    expect(maxLow.body).toMatchObject({
+      errors: [{ path: '/maxUseCasesPerCamera' }],
+    });
+    const maxHigh = await patch({ maxUseCasesPerCamera: 17 }).expect(400);
+    expect(maxHigh.body).toMatchObject({
+      errors: [{ path: '/maxUseCasesPerCamera' }],
     });
   });
 

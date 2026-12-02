@@ -99,15 +99,20 @@ export class MediaController {
   }
 
   @MinRole('SUPERADMIN')
-  @Get('debug/:id')
+  @Get('debug/:cameraId/:useCase')
   @ApiParam({
-    name: 'id',
+    name: 'cameraId',
     type: String,
     description: 'Camera id to stream debug MJPEG frames for',
   })
+  @ApiParam({
+    name: 'useCase',
+    type: String,
+    description: 'Attached use case id to stream debug frames for',
+  })
   @ApiProduces('multipart/x-mixed-replace')
   @ApiOkResponse({
-    description: 'MJPEG stream of engine debug frames',
+    description: 'MJPEG stream of engine debug frames for one camera use case',
     content: {
       'multipart/x-mixed-replace': {
         schema: { type: 'string', format: 'binary' },
@@ -115,7 +120,8 @@ export class MediaController {
     },
   })
   async debug(
-    @Param('id') id: string,
+    @Param('cameraId') cameraId: string,
+    @Param('useCase') useCase: string,
     @Req() req: ActorRequest,
     @Res() res: Response,
   ): Promise<void> {
@@ -147,14 +153,14 @@ export class MediaController {
       cleanup?.();
     });
 
-    const camera = await this.prisma.camera.findUnique({
-      where: { id },
+    const attachment = await this.prisma.cameraUseCase.findUnique({
+      where: { cameraId_useCase: { cameraId, useCase } },
       select: { id: true },
     });
-    if (!camera) {
+    if (!attachment) {
       clearTimeout(maxLifetime);
       accessSub.unsubscribe();
-      throw apiError(404, 'NOT_FOUND', 'Camera not found');
+      throw apiError(404, 'NOT_FOUND', 'Camera use case not found');
     }
 
     if (closed) {
@@ -169,17 +175,21 @@ export class MediaController {
     });
     res.flushHeaders();
 
-    cleanup = await this.debugFrames.watch(id, (jpeg: Buffer) => {
-      if (closed || res.writableEnded || res.writableNeedDrain) return;
-      const header = `--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`;
-      try {
-        res.write(
-          Buffer.concat([Buffer.from(header), jpeg, Buffer.from('\r\n')]),
-        );
-      } catch {
-        // Socket closed
-      }
-    });
+    cleanup = await this.debugFrames.watch(
+      cameraId,
+      useCase,
+      (jpeg: Buffer) => {
+        if (closed || res.writableEnded || res.writableNeedDrain) return;
+        const header = `--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`;
+        try {
+          res.write(
+            Buffer.concat([Buffer.from(header), jpeg, Buffer.from('\r\n')]),
+          );
+        } catch {
+          // Socket closed
+        }
+      },
+    );
 
     if (closed) {
       cleanup();

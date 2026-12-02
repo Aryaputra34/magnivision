@@ -16,6 +16,7 @@ export type SiteBranding = {
 
 export type SiteSettings = SiteBranding & {
   timeZone: string;
+  maxUseCasesPerCamera: number;
   recordingRetentionDays: number;
   snapshotRetentionDays: number;
   auditSnapshotRetentionDays: number;
@@ -27,6 +28,7 @@ const FIELDS = {
   brandSubtitle: true,
   brandLogoUrl: true,
   timeZone: true,
+  maxUseCasesPerCamera: true,
   recordingRetentionDays: true,
   snapshotRetentionDays: true,
   auditSnapshotRetentionDays: true,
@@ -39,6 +41,7 @@ const DEFAULTS: SiteSettings = {
   brandSubtitle: null,
   brandLogoUrl: null,
   timeZone: 'Asia/Jakarta',
+  maxUseCasesPerCamera: 4,
   recordingRetentionDays: 7,
   snapshotRetentionDays: 90,
   auditSnapshotRetentionDays: 365,

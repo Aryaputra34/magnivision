@@ -72,11 +72,15 @@ describe('GET /cameras/:id/stream-info', () => {
       .send({
         id: 'cam_si',
         name: 'Cam',
-        useCase: 'cashier_presence',
         sourceType: 'RTSP',
         mainStreamUrl: 'rtsp://u:p@10.1.2.3/main',
         subStreamUrl: 'rtsp://u:p@10.1.2.3/sub',
-        settings: validSettings('cashier_presence'),
+        useCases: [
+          {
+            useCase: 'cashier_presence',
+            settings: validSettings('cashier_presence'),
+          },
+        ],
         ...over,
       })
       .expect(201);

@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { SourceType, StreamChoice } from '../../generated/prisma/enums';
+import { CameraUseCaseViewDto } from './camera-usecase.dto';
 
 export class CameraRecordingDto {
   enabled!: boolean;
@@ -11,10 +12,6 @@ export class CameraRecordingDto {
   clipAfterSec!: number;
 }
 
-/**
- * A camera as the caller's role sees it (`toCameraView`). Every role gets the first six fields;
- * MANAGER and SUPERADMIN also get the operating fields; only SUPERADMIN gets the stream URLs.
- */
 export class LiveUrlsDto {
   @ApiProperty({
     description: 'WHEP URL of the main stream, behind Caddy and a session.',
@@ -25,13 +22,20 @@ export class LiveUrlsDto {
   sub!: string | null;
 }
 
+/**
+ * A camera as the caller's role sees it (`toCameraView`). Every role gets the base fields and
+ * `useCases`; MANAGER and SUPERADMIN also get the operating fields; only SUPERADMIN gets the stream URLs.
+ */
 export class CameraViewDto {
   id!: string;
   name!: string;
   area!: string | null;
-  useCase!: string;
   enabled!: boolean;
-  activeVersion!: number;
+  @ApiProperty({
+    type: [CameraUseCaseViewDto],
+    description: 'Attached use cases, sorted by useCase id',
+  })
+  useCases!: CameraUseCaseViewDto[];
   @ApiProperty({
     type: LiveUrlsDto,
     nullable: true,

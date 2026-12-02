@@ -8,7 +8,7 @@ import Redis from 'ioredis';
 import { REDIS } from '../redis/redis.constants';
 import { RedisPubSub } from '../redis/pubsub';
 
-interface CameraWatch {
+interface SlotWatch {
   viewers: Set<(jpeg: Buffer) => void>;
   timer: NodeJS.Timeout | null;
   releaseSub: (() => Promise<void>) | null;
@@ -18,7 +18,7 @@ interface CameraWatch {
 @Injectable()
 export class DebugFramesService implements OnApplicationShutdown {
   private readonly logger = new Logger(DebugFramesService.name);
-  private readonly watches = new Map<string, CameraWatch>();
+  private readonly watches = new Map<string, SlotWatch>();
 
   constructor(
     @Inject(REDIS) private readonly redis: Redis,
@@ -27,9 +27,11 @@ export class DebugFramesService implements OnApplicationShutdown {
 
   async watch(
     cameraId: string,
+    useCase: string,
     onFrame: (jpeg: Buffer) => void,
   ): Promise<() => void> {
-    let watch = this.watches.get(cameraId);
+    const watchKey = `${cameraId}:${useCase}`;
+    let watch = this.watches.get(watchKey);
     if (!watch) {
       watch = {
         viewers: new Set(),
@@ -37,33 +39,32 @@ export class DebugFramesService implements OnApplicationShutdown {
         releaseSub: null,
         subPromise: null,
       };
-      this.watches.set(cameraId, watch);
+      this.watches.set(watchKey, watch);
     }
 
     watch.viewers.add(onFrame);
 
     if (watch.viewers.size === 1) {
       let lastWarn = 0;
+      const redisKey = `cam:${cameraId}:debug:${useCase}`;
       const refreshKey = () => {
-        this.redis
-          .set(`cam:${cameraId}:debug`, 1, 'EX', 5)
-          .catch((err: Error) => {
-            const now = Date.now();
-            if (now - lastWarn >= 60_000) {
-              lastWarn = now;
-              this.logger.warn(
-                `Failed to refresh debug key for ${cameraId}: ${err.message}`,
-              );
-            }
-          });
+        this.redis.set(redisKey, 1, 'EX', 5).catch((err: Error) => {
+          const now = Date.now();
+          if (now - lastWarn >= 60_000) {
+            lastWarn = now;
+            this.logger.warn(
+              `Failed to refresh debug key for ${watchKey}: ${err.message}`,
+            );
+          }
+        });
       };
       refreshKey();
       watch.timer = setInterval(refreshKey, 2000);
       watch.timer.unref();
 
-      const channel = `cam:${cameraId}:debugframes`;
+      const channel = `cam:${cameraId}:debugframes:${useCase}`;
       const dispatch = (data: Buffer) => {
-        const current = this.watches.get(cameraId);
+        const current = this.watches.get(watchKey);
         if (current) {
           for (const viewer of current.viewers) {
             try {
@@ -88,7 +89,7 @@ export class DebugFramesService implements OnApplicationShutdown {
           clearInterval(watch.timer);
           watch.timer = null;
         }
-        this.watches.delete(cameraId);
+        this.watches.delete(watchKey);
         throw err;
       }
     } else if (watch.subPromise) {
@@ -101,7 +102,7 @@ export class DebugFramesService implements OnApplicationShutdown {
       if (released) return;
       released = true;
 
-      const current = this.watches.get(cameraId);
+      const current = this.watches.get(watchKey);
       if (!current) return;
 
       current.viewers.delete(onFrame);
@@ -110,7 +111,7 @@ export class DebugFramesService implements OnApplicationShutdown {
           clearInterval(current.timer);
           current.timer = null;
         }
-        this.watches.delete(cameraId);
+        this.watches.delete(watchKey);
         if (current.releaseSub) {
           void current.releaseSub();
         }

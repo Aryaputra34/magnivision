@@ -16,6 +16,7 @@ import {
   type Message,
   newDemoState,
   snapshotPath,
+  toDemoSlot,
 } from './demo-generators';
 import { hashString, mulberry32, type Rng } from './rng';
 
@@ -97,12 +98,12 @@ const BACKFILL_BATCH = 1_000;
 
 const statusKey = (id: string) => `cam:${id}:status`;
 const frameKey = (id: string) => `cam:${id}:frame`;
+const slotKey = (cameraId: string, useCase: string) => `${cameraId}:${useCase}`;
 
 /**
  * Plays the engine's part for the demo cameras with no Python and no models: history through the
  * real ingest, live messages every second, `cam:{id}:status` every 5 s, a still every 2 s, and
- * `appliedVersion` that follows saved configs. It talks to the API over HTTP with the engine token,
- * like the engine does. Returns once `signal` aborts.
+ * per-usecase `appliedVersion` that follows saved configs. Returns once `signal` aborts.
  */
 export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
   const log = new Logger('DemoFeed');
@@ -123,6 +124,16 @@ export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
   const silence = opts.silence === undefined ? DEFAULT_SILENCE : opts.silence;
   let cameras: EngineCamera[] = [];
   let stopped = false;
+
+  const stateFor = (cameraId: string, useCase: string): DemoState => {
+    const key = slotKey(cameraId, useCase);
+    let state = states.get(key);
+    if (!state) {
+      state = newDemoState();
+      states.set(key, state);
+    }
+    return state;
+  };
 
   const frameOf = async (useCase: string): Promise<Buffer | null> => {
     if (!frames.has(useCase)) {
@@ -195,27 +206,34 @@ export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
 
   async function publishStatus(now: Date): Promise<void> {
     const pipeline = redis.pipeline();
+    let ops = 0;
     cameras.forEach((camera, i) => {
-      if (silentAt(i, now.getTime())) return;
-      const state = states.get(camera.id) ?? newDemoState();
+      if (camera.useCases.length === 0 || silentAt(i, now.getTime())) return;
       pipeline.hset(
         statusKey(camera.id),
-        liveStatusFields(camera, state, bootId, now),
+        liveStatusFields(
+          camera,
+          (useCase) => stateFor(camera.id, useCase),
+          bootId,
+          now,
+        ),
       );
       pipeline.pexpire(statusKey(camera.id), STATUS_TTL_MS);
+      ops += 2;
     });
-    await pipeline.exec();
+    if (ops > 0) await pipeline.exec();
   }
 
   async function publishFrames(now: Date): Promise<void> {
     for (const [i, camera] of cameras.entries()) {
-      if (silentAt(i, now.getTime())) continue;
-      const jpeg = await frameOf(camera.useCase);
+      const primary = camera.useCases[0]?.useCase;
+      if (!primary || silentAt(i, now.getTime())) continue;
+      const jpeg = await frameOf(primary);
       if (jpeg) await redis.set(frameKey(camera.id), jpeg, 'PX', FRAME_TTL_MS);
     }
   }
 
-  /** A live event's snapshot is the camera's still, copied under its camera and day. */
+  /** A live event's snapshot is the use case's still, copied under its camera and day. */
   async function attachSnapshot(camera: EngineCamera, msg: Message) {
     if (!opts.snapshotDir || msg.message !== 'event') return;
     const relative = snapshotPath(
@@ -227,7 +245,10 @@ export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
     try {
       const target = join(opts.snapshotDir, relative);
       await mkdir(dirname(target), { recursive: true });
-      await copyFile(join(opts.framesDir, `${camera.useCase}.jpg`), target);
+      await copyFile(
+        join(opts.framesDir, `${String(msg.useCase)}.jpg`),
+        target,
+      );
       msg.snapshotPath = relative;
     } catch (err) {
       log.warn(`no snapshot for ${String(msg.id)}: ${(err as Error).message}`);
@@ -235,33 +256,64 @@ export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
   }
 
   /**
-   * Takes the camera list the API just gave. A camera that left the group (disabled or deleted)
-   * has its open intervals closed with `config_change` and its status removed, like the engine.
+   * Takes the camera list the API just gave. Any camera or individual use-case slot that left
+   * (disabled or deleted) closes its open intervals with `config_change` without resetting surviving
+   * slots on the same camera.
    */
   async function adopt(found: EngineCamera[]): Promise<void> {
-    const gone = cameras.filter((c) => !found.some((f) => f.id === c.id));
-    const closes: Message[] = [];
-    for (const camera of gone) {
-      const state = states.get(camera.id);
-      if (state) {
-        closes.push(...closeOpen(state, camera, Date.now(), 'config_change'));
+    const nextById = new Map(found.map((c) => [c.id, c]));
+    const nextSlotKeys = new Set<string>();
+    for (const cam of found) {
+      for (const uc of cam.useCases) {
+        nextSlotKeys.add(slotKey(cam.id, uc.useCase));
       }
-      states.delete(camera.id);
-      liveRngs.delete(camera.id);
     }
+
+    const closes: Message[] = [];
+    const removedStatusCameras: string[] = [];
+
+    for (const camera of cameras) {
+      const nextCam = nextById.get(camera.id);
+      if (!nextCam || nextCam.useCases.length === 0) {
+        removedStatusCameras.push(camera.id);
+      }
+      for (const uc of camera.useCases) {
+        const key = slotKey(camera.id, uc.useCase);
+        if (!nextSlotKeys.has(key)) {
+          const state = states.get(key);
+          if (state) {
+            closes.push(
+              ...closeOpen(
+                state,
+                toDemoSlot(camera.id, uc),
+                Date.now(),
+                'config_change',
+              ),
+            );
+          }
+          states.delete(key);
+          liveRngs.delete(key);
+        }
+      }
+    }
+
     cameras = [...found].sort((a, b) => (a.id < b.id ? -1 : 1));
     for (const camera of cameras) {
-      if (!states.has(camera.id)) states.set(camera.id, newDemoState());
-      if (!liveRngs.has(camera.id)) {
-        liveRngs.set(
-          camera.id,
-          mulberry32(((opts.seed + 1) ^ hashString(camera.id)) >>> 0),
-        );
+      for (const uc of camera.useCases) {
+        const key = slotKey(camera.id, uc.useCase);
+        if (!states.has(key)) states.set(key, newDemoState());
+        if (!liveRngs.has(key)) {
+          liveRngs.set(
+            key,
+            mulberry32(((opts.seed + 1) ^ hashString(key)) >>> 0),
+          );
+        }
       }
     }
-    if (gone.length > 0) {
-      await send(closes);
-      await redis.del(...gone.map((c) => statusKey(c.id)));
+
+    if (closes.length > 0) await send(closes);
+    if (removedStatusCameras.length > 0) {
+      await redis.del(...removedStatusCameras.map((id) => statusKey(id)));
     }
   }
 
@@ -312,18 +364,30 @@ export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
     const started = new Date();
     // the live clock starts where the history ends, so nothing falls in between
     for (const camera of cameras) {
-      const state = states.get(camera.id) ?? newDemoState();
-      const rng = liveRngs.get(camera.id) ?? Math.random;
-      liveMessages(camera, started, state, rng, opts.tz);
+      for (const uc of camera.useCases) {
+        const key = slotKey(camera.id, uc.useCase);
+        const state = stateFor(camera.id, uc.useCase);
+        const rng = liveRngs.get(key) ?? Math.random;
+        liveMessages(toDemoSlot(camera.id, uc), started, state, rng, opts.tz);
+      }
     }
     if (opts.backfillDays > 0 && (await redis.exists(BACKFILL_KEY)) === 0) {
       const from = new Date(started.getTime() - opts.backfillDays * DAY_MS);
       let written = 0;
       for (const camera of cameras) {
-        const rng = mulberry32((opts.seed ^ hashString(camera.id)) >>> 0);
-        const history = historyMessages(camera, from, started, rng, opts.tz);
-        await send(history);
-        written += history.length;
+        for (const uc of camera.useCases) {
+          const key = slotKey(camera.id, uc.useCase);
+          const rng = mulberry32((opts.seed ^ hashString(key)) >>> 0);
+          const history = historyMessages(
+            toDemoSlot(camera.id, uc),
+            from,
+            started,
+            rng,
+            opts.tz,
+          );
+          await send(history);
+          written += history.length;
+        }
       }
       await redis.set(BACKFILL_KEY, new Date().toISOString());
       log.log(`backfilled ${opts.backfillDays} days: ${written} messages`);
@@ -338,19 +402,22 @@ export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
       const nowMs = now.getTime();
       const out: Message[] = [];
       for (const [i, camera] of cameras.entries()) {
-        const state = states.get(camera.id) ?? newDemoState();
-        const rng = liveRngs.get(camera.id) ?? Math.random;
-        // while silent the camera sends nothing, but its open intervals end (engine_stop)
-        const due = liveMessages(
-          camera,
-          now,
-          state,
-          rng,
-          opts.tz,
-          silentAt(i, nowMs),
-        );
-        for (const msg of due) await attachSnapshot(camera, msg);
-        out.push(...due);
+        const isSilenced = silentAt(i, nowMs);
+        for (const uc of camera.useCases) {
+          const key = slotKey(camera.id, uc.useCase);
+          const state = stateFor(camera.id, uc.useCase);
+          const rng = liveRngs.get(key) ?? Math.random;
+          const due = liveMessages(
+            toDemoSlot(camera.id, uc),
+            now,
+            state,
+            rng,
+            opts.tz,
+            isSilenced,
+          );
+          for (const msg of due) await attachSnapshot(camera, msg);
+          out.push(...due);
+        }
       }
       if (out.length > 0) await send(out);
       if (nowMs - lastStatus >= STATUS_EVERY_MS) {
@@ -378,8 +445,19 @@ export async function runDemoFeed(opts: DemoFeedOptions): Promise<void> {
       const now = Date.now();
       const closes: Message[] = [];
       for (const camera of cameras) {
-        const state = states.get(camera.id);
-        if (state) closes.push(...closeOpen(state, camera, now, 'engine_stop'));
+        for (const uc of camera.useCases) {
+          const state = states.get(slotKey(camera.id, uc.useCase));
+          if (state) {
+            closes.push(
+              ...closeOpen(
+                state,
+                toDemoSlot(camera.id, uc),
+                now,
+                'engine_stop',
+              ),
+            );
+          }
+        }
       }
       if (redis.status === 'ready') {
         await send(closes);

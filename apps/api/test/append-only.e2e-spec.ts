@@ -32,7 +32,7 @@ describe('zoo_api database rights', () => {
     `DELETE FROM "Interval"`,
     `UPDATE "Metric" SET "name" = 'x'`,
     `DELETE FROM "Metric"`,
-    `UPDATE "CameraConfigVersion" SET "note" = 'x'`,
+    `UPDATE "CameraUseCaseConfigVersion" SET "note" = 'x'`,
   ])('zoo_api cannot run: %s', async (sql) => {
     await expect(prisma.$executeRawUnsafe(sql)).rejects.toThrow(
       /permission denied/,
@@ -41,8 +41,8 @@ describe('zoo_api database rights', () => {
 
   it('zoo_api can close an interval and overwrite a metric value', async () => {
     await ownerQuery(
-      `INSERT INTO "Camera" ("id", "name", "useCase", "sourceType", "mainStreamUrlEnc", "activeVersion", "updatedAt")
-       VALUES ('cam-1', 'Cam 1', 'cashier', 'FILE', 'enc', 1, now())`,
+      `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc", "updatedAt")
+       VALUES ('cam-1', 'Cam 1', 'FILE', 'enc', now())`,
     );
     await ownerQuery(
       `INSERT INTO "Interval" ("id", "cameraId", "useCase", "kind", "start", "schemaVersion", "data")
@@ -65,8 +65,8 @@ describe('zoo_api database rights', () => {
 
   it('zoo_api cannot rewrite the cameraId of append-only rows by renaming a camera', async () => {
     await ownerQuery(
-      `INSERT INTO "Camera" ("id", "name", "useCase", "sourceType", "mainStreamUrlEnc", "activeVersion", "updatedAt")
-       VALUES ('cam-1', 'Cam 1', 'cashier', 'FILE', 'enc', 1, now())`,
+      `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc", "updatedAt")
+       VALUES ('cam-1', 'Cam 1', 'FILE', 'enc', now())`,
     );
     await ownerQuery(
       `INSERT INTO "Event" ("id", "time", "cameraId", "useCase", "type", "severity", "schemaVersion", "data")

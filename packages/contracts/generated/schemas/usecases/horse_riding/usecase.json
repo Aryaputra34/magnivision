@@ -1,4 +1,24 @@
 {
   "label": "Pony riding",
-  "schemaVersion": 1
+  "description": "Track horse riding departures, returns, and active horses on the trail.",
+  "category": "recreation",
+  "schemaVersion": 1,
+  "defaultFps": 5,
+  "summary": [
+    {
+      "field": "activeHorses",
+      "label": "Active",
+      "kind": "gauge"
+    },
+    {
+      "field": "departures",
+      "label": "Departures",
+      "kind": "counter"
+    },
+    {
+      "field": "returns",
+      "label": "Returns",
+      "kind": "counter"
+    }
+  ]
 }

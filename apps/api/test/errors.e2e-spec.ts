@@ -31,10 +31,9 @@ describe('error shape', () => {
       .send({
         id: 'cam_test_01',
         name: 'Cashier 1',
-        useCase: 'cashier_presence',
         sourceType: 'RTSP',
         mainStreamUrl: 'rtsp://10.1.2.3/main',
-        settings,
+        useCases: [{ useCase: 'cashier_presence', settings }],
       })
       .expect(201);
   });
@@ -46,7 +45,7 @@ describe('error shape', () => {
   const http = () => request(app.getHttpServer());
   const save = (cookie: string, payload: object) =>
     http()
-      .post('/api/v1/cameras/cam_test_01/config')
+      .put('/api/v1/cameras/cam_test_01/usecases/cashier_presence/config')
       .set('Cookie', cookie)
       .send(payload);
 

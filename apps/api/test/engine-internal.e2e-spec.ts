@@ -11,15 +11,22 @@ import { flushRedis, ownerQuery, resetDb } from './setup/db';
 const MAIN = 'rtsp://admin:hunter2pw@10.1.2.3:554/main';
 const SUB = 'rtsp://admin:hunter2pw@10.1.2.3:554/sub';
 
-type EngineCamera = {
-  id: string;
+type EngineCameraUseCase = {
+  useCase: string;
   version: number;
   schemaVersion: number;
-  sourceUrl: string;
+  targetFps: number;
   settings: Record<string, any>;
   model: { path: string; imgsz: unknown };
-  targetFps: number;
+};
+
+type EngineCamera = {
+  id: string;
+  name: string;
+  sourceUrl: string;
+  streamFps: number;
   nxCameraId: string | null;
+  useCases: EngineCameraUseCase[];
 };
 
 describe('engine internal routes', () => {
@@ -50,11 +57,15 @@ describe('engine internal routes', () => {
       .send({
         id: 'cam_a',
         name: 'Cam A',
-        useCase: 'cashier_presence',
         sourceType: 'RTSP',
         mainStreamUrl: MAIN,
         subStreamUrl: SUB,
-        settings: validSettings('cashier_presence'),
+        useCases: [
+          {
+            useCase: 'cashier_presence',
+            settings: validSettings('cashier_presence'),
+          },
+        ],
         ...over,
       })
       .expect(201);
@@ -96,51 +107,67 @@ describe('engine internal routes', () => {
     await snapshot('Bad Group').expect(400);
   });
 
-  it('returns only enabled cameras of the group, sorted by id', async () => {
+  it('returns only enabled cameras of the group, sorted by id; cameras with no enabled useCases return useCases: []', async () => {
     await create({ id: 'cam_c' });
-    await create({ id: 'cam_b' });
+    await create({ id: 'cam_b', useCases: [] });
     await create({ id: 'cam_off', enabled: false });
     await create({ id: 'cam_other', engineGroup: 'second' });
-    await create({ id: 'cam_a', engineGroup: 'default' });
-    expect((await cameras()).map((c) => c.id)).toEqual([
-      'cam_a',
-      'cam_b',
-      'cam_c',
-    ]);
+    await create({
+      id: 'cam_a',
+      engineGroup: 'default',
+      useCases: [
+        {
+          useCase: 'cashier_presence',
+          enabled: false,
+          settings: validSettings('cashier_presence'),
+        },
+        {
+          useCase: 'vehicle_gate',
+          enabled: true,
+          targetFps: 8,
+          settings: validSettings('vehicle_gate'),
+        },
+      ],
+    });
+    const list = await cameras();
+    expect(list.map((c) => c.id)).toEqual(['cam_a', 'cam_b', 'cam_c']);
+    expect(list[0].useCases.map((u) => u.useCase)).toEqual(['vehicle_gate']);
+    expect(list[1].useCases).toEqual([]);
     expect((await cameras('second')).map((c) => c.id)).toEqual(['cam_other']);
     expect(await cameras('empty')).toEqual([]);
   });
 
-  it('fills schema defaults: a horse camera saved without tripwire gets {enabled:false,start:[0.2,0.6],end:[0.8,0.6]}', async () => {
+  it('fills schema defaults: a horse useCase saved without tripwire gets {enabled:false,start:[0.2,0.6],end:[0.8,0.6]}', async () => {
     const settings = validSettings('horse_riding');
     delete settings.tripwire;
-    await create({ id: 'cam_horse', useCase: 'horse_riding', settings });
+    await create({
+      id: 'cam_horse',
+      useCases: [{ useCase: 'horse_riding', settings }],
+    });
     const [cam] = await cameras();
-    expect(cam.settings.tripwire).toEqual({
+    expect(cam.useCases[0].settings.tripwire).toEqual({
       enabled: false,
       start: [0.2, 0.6],
       end: [0.8, 0.6],
     });
-    expect(cam.version).toBe(1);
-    expect(cam.schemaVersion).toBeGreaterThanOrEqual(1);
+    expect(cam.useCases[0].version).toBe(1);
+    expect(cam.useCases[0].schemaVersion).toBeGreaterThanOrEqual(1);
   });
 
-  it('the snapshot entry for the fixture camera deep-equals fixture.engineCamera', async () => {
-    // packages/contracts/fixtures/engine-camera.json: the engine's tests parse the same entry
+  it('the snapshot entry for the multi-usecase fixture camera deep-equals fixture.engineCamera', async () => {
     const fixture = JSON.parse(
       readFileSync(
         join(
           __dirname,
-          '../../../packages/contracts/fixtures/engine-camera.json',
+          '../../../packages/contracts/fixtures/engine-camera-multi.json',
         ),
         'utf8',
       ),
     ) as {
       camera: Record<string, unknown>;
-      settings: Record<string, unknown>;
       engineCamera: EngineCamera;
     };
-    await create({ ...fixture.camera, settings: fixture.settings });
+    await create(fixture.camera);
 
     const entry = (await cameras()).find((c) => c.id === fixture.camera.id);
 
@@ -166,7 +193,7 @@ describe('engine internal routes', () => {
     let mtxApp: INestApplication<App>;
     beforeEach(async () => {
       mtxApp = await createTestApp({
-        MEDIAMTX_API_URL: 'http://127.0.0.1:1', // nothing listens: only the URL building is under test
+        MEDIAMTX_API_URL: 'http://127.0.0.1:1',
         MEDIAMTX_PASSWORD: PASSWORD,
       });
     });
@@ -181,11 +208,15 @@ describe('engine internal routes', () => {
         .send({
           id: 'cam_a',
           name: 'Cam A',
-          useCase: 'cashier_presence',
           sourceType: 'RTSP',
           mainStreamUrl: MAIN,
           subStreamUrl: SUB,
-          settings: validSettings('cashier_presence'),
+          useCases: [
+            {
+              useCase: 'cashier_presence',
+              settings: validSettings('cashier_presence'),
+            },
+          ],
           ...over,
         })
         .expect(201);
@@ -228,17 +259,22 @@ describe('engine internal routes', () => {
     });
   });
 
-  it('model is {path: settings.model_name, imgsz: settings.imgsz}', async () => {
+  it('streamFps is max(camera.targetFps, ...useCases.targetFps) and model comes from useCase settings', async () => {
     const settings = {
       ...validSettings('cashier_presence'),
       model_name: 'custom.onnx',
       imgsz: 960,
     };
-    await create({ settings, targetFps: 3, nxCameraId: 'nx-1' });
+    await create({
+      targetFps: 3,
+      nxCameraId: 'nx-1',
+      useCases: [{ useCase: 'cashier_presence', targetFps: 7, settings }],
+    });
     const [cam] = await cameras();
-    expect(cam.model).toEqual({ path: 'custom.onnx', imgsz: 960 });
-    expect(cam.targetFps).toBe(3);
+    expect(cam.streamFps).toBe(7);
     expect(cam.nxCameraId).toBe('nx-1');
+    expect(cam.useCases[0].targetFps).toBe(7);
+    expect(cam.useCases[0].model).toEqual({ path: 'custom.onnx', imgsz: 960 });
   });
 
   it("model.path is the AiModel's registry path when model_id is set, else model_name", async () => {
@@ -248,10 +284,21 @@ describe('engine internal routes', () => {
        RETURNING id, "filePath"`,
     )) as { id: string; filePath: string }[];
     const settings = validSettings('cashier_presence');
-    await create({ id: 'cam_plain', settings });
-    await create({ id: 'cam_model', settings: { ...settings, model_id: id } });
+    await create({
+      id: 'cam_plain',
+      useCases: [{ useCase: 'cashier_presence', settings }],
+    });
+    await create({
+      id: 'cam_model',
+      useCases: [
+        {
+          useCase: 'cashier_presence',
+          settings: { ...settings, model_id: id },
+        },
+      ],
+    });
     const byId = Object.fromEntries(
-      (await cameras()).map((c) => [c.id, c.model.path]),
+      (await cameras()).map((c) => [c.id, c.useCases[0].model.path]),
     );
     expect(byId).toEqual({
       cam_model: filePath,

@@ -53,8 +53,8 @@ export async function seedCamera(
   engineGroup: string,
 ): Promise<void> {
   await ownerQuery(
-    `INSERT INTO "Camera" ("id", "name", "useCase", "sourceType", "mainStreamUrlEnc", "engineGroup", "activeVersion", "updatedAt")
-     VALUES ($1, $1, 'cashier_presence', 'FILE', 'enc', $2, 1, now())`,
+    `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc", "engineGroup", "updatedAt")
+     VALUES ($1, $1, 'FILE', 'enc', $2, now())`,
     id,
     engineGroup,
   );

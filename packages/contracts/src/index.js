@@ -25,7 +25,11 @@ function loadRegistry(dir = DEFAULT_DIR) {
     const defs = (schema) => (schema ? { ...schema.$defs } : {});
     useCases.set(id, {
       label: meta.label,
+      description: meta.description ?? '',
+      category: meta.category ?? 'general',
       schemaVersion: meta.schemaVersion,
+      defaultFps: meta.defaultFps ?? null,
+      summary: Array.isArray(meta.summary) ? meta.summary : [],
       settings: readJsonIfExists(path.join(folder, 'settings.json')),
       live: readJsonIfExists(path.join(folder, 'live.json')),
       events: defs(readJsonIfExists(path.join(folder, 'events.json'))),

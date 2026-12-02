@@ -27,7 +27,7 @@ export class ConfigVersionDto extends ConfigVersionSummaryDto {
 
 /** One difference between a version and the one before it. */
 export class ConfigChangeDto {
-  /** JSON pointer into the settings; `/useCase` for a use case switch. */
+  /** JSON pointer into the settings. */
   path!: string;
   @ApiProperty({ required: false }) before?: unknown;
   @ApiProperty({ required: false }) after?: unknown;

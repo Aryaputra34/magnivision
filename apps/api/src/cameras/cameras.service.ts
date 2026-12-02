@@ -8,12 +8,17 @@ import type { Actor } from '../auth/actor';
 import { apiError, needsSuperadmin } from '../common/errors';
 import { ENV, type Env } from '../config/env';
 import { ContractsService } from '../contracts/contracts.service';
-import type { Camera, Prisma } from '../generated/prisma/client';
+import type { Prisma } from '../generated/prisma/client';
 import type { SourceType } from '../generated/prisma/enums';
 import { PathSync } from '../mediamtx/path-sync.service';
 import { ModelsService } from '../models/models.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { type CameraView, toCameraView } from './camera-view';
+import { SiteSettingsService } from '../site-settings/site-settings.service';
+import {
+  type CameraView,
+  type CameraWithUseCases,
+  toCameraView,
+} from './camera-view';
 import { ConfigNotifier } from './config-notifier';
 import type { CreateCameraDto } from './dto/create-camera.dto';
 import type { UpdateCameraDto } from './dto/update-camera.dto';
@@ -23,11 +28,15 @@ const RTSP_URL = /^rtsps?:\/\//;
 const MANAGER_FIELDS = new Set(['name', 'area', 'enabled']);
 const REDACTED = '[redacted]';
 
+const INCLUDE_USE_CASES = {
+  useCases: { orderBy: { useCase: 'asc' as const } },
+};
+
 const code = (err: unknown) => (err as { code?: string }).code;
 
-/** Audit snapshot: the SUPERADMIN view with both stream URLs redacted (never decrypted). */
+/** Audit snapshot: the MANAGER view with both stream URLs redacted (never decrypted). */
 export function auditView(
-  camera: Camera,
+  camera: CameraWithUseCases,
   cipher: UrlCipher,
 ): Record<string, unknown> {
   return {
@@ -38,8 +47,8 @@ export function auditView(
 }
 
 export type CameraUpdate = {
-  before: Camera;
-  after: Camera;
+  before: CameraWithUseCases;
+  after: CameraWithUseCases;
   streamUrlsChanged: boolean;
   view: CameraView;
 };
@@ -52,6 +61,7 @@ export class CamerasService {
     private readonly notifier: ConfigNotifier,
     private readonly models: ModelsService,
     private readonly pathSync: PathSync,
+    private readonly siteSettings: SiteSettingsService,
     readonly cipher: UrlCipher,
     @Inject(ENV) private readonly env: Env,
   ) {}
@@ -63,6 +73,7 @@ export class CamerasService {
 
   async list(actor: Actor): Promise<CameraView[]> {
     const cameras = await this.prisma.camera.findMany({
+      include: INCLUDE_USE_CASES,
       orderBy: { id: 'asc' },
     });
     return cameras.map((c) =>
@@ -79,8 +90,11 @@ export class CamerasService {
     );
   }
 
-  async find(id: string): Promise<Camera> {
-    const camera = await this.prisma.camera.findUnique({ where: { id } });
+  async find(id: string): Promise<CameraWithUseCases> {
+    const camera = await this.prisma.camera.findUnique({
+      where: { id },
+      include: INCLUDE_USE_CASES,
+    });
     if (!camera) throw new NotFoundException('Camera not found');
     return camera;
   }
@@ -88,38 +102,82 @@ export class CamerasService {
   async create(
     actor: Actor,
     dto: CreateCameraDto,
-  ): Promise<{ camera: Camera; view: CameraView }> {
-    const { validator, registry } = this.contracts;
-    if (!validator.assignableUseCases().includes(dto.useCase)) {
-      throw new BadRequestException('Unknown or unassignable use case');
-    }
+  ): Promise<{ camera: CameraWithUseCases; view: CameraView }> {
     this.checkStreamUrl(dto.sourceType, dto.mainStreamUrl);
-    const result = validator.validateSettings(dto.useCase, dto.settings);
-    if (!result.ok) {
-      throw apiError(
-        400,
-        'SETTINGS_INVALID',
-        'Settings are invalid',
-        result.errors,
+
+    const { validator, registry } = this.contracts;
+    const assignable = new Set(validator.assignableUseCases());
+    const initialUseCases = dto.useCases ?? [];
+
+    const seen = new Set<string>();
+    let enabledCount = 0;
+    const preparedUseCases: Prisma.CameraUseCaseCreateWithoutCameraInput[] = [];
+
+    for (const item of initialUseCases) {
+      if (seen.has(item.useCase)) {
+        throw apiError(
+          409,
+          'USE_CASE_ALREADY_ATTACHED',
+          `Duplicate use case '${item.useCase}' in request`,
+        );
+      }
+      seen.add(item.useCase);
+
+      const contract = registry.useCases.get(item.useCase);
+      if (!assignable.has(item.useCase) || !contract) {
+        throw new BadRequestException('Unknown or unassignable use case');
+      }
+      const result = validator.validateSettings(item.useCase, item.settings);
+      if (!result.ok) {
+        throw apiError(
+          400,
+          'SETTINGS_INVALID',
+          'Settings are invalid',
+          result.errors,
+        );
+      }
+      await this.models.assertSelectable(
+        (item.settings as { model_id?: string }).model_id,
+        undefined,
       );
-    }
-    await this.models.assertSelectable(
-      (dto.settings as { model_id?: string }).model_id,
-      undefined,
-    );
-    const schemaVersion = registry.useCases.get(dto.useCase)?.schemaVersion;
-    if (schemaVersion === undefined) {
-      throw new BadRequestException('Unknown or unassignable use case');
+      const enabled = item.enabled ?? true;
+      if (enabled) enabledCount += 1;
+
+      preparedUseCases.push({
+        useCase: item.useCase,
+        enabled,
+        targetFps: item.targetFps ?? contract.defaultFps ?? 5,
+        activeVersion: 1,
+        versions: {
+          create: {
+            version: 1,
+            settings: item.settings as Prisma.InputJsonObject,
+            schemaVersion: contract.schemaVersion,
+            authorType: actor.type,
+            authorId: actor.id,
+            authorName: actor.name,
+            note: item.note ?? null,
+          },
+        },
+      });
     }
 
-    let camera: Camera;
+    const maxUseCases = this.siteSettings.current.maxUseCasesPerCamera;
+    if (enabledCount > maxUseCases) {
+      throw apiError(
+        409,
+        'MAX_USE_CASES_REACHED',
+        `At most ${maxUseCases} enabled use cases are allowed per camera`,
+      );
+    }
+
+    let camera: CameraWithUseCases;
     try {
       camera = await this.prisma.camera.create({
         data: {
           id: dto.id,
           name: dto.name,
           area: dto.area ?? null,
-          useCase: dto.useCase,
           enabled: dto.enabled ?? true,
           sourceType: dto.sourceType,
           mainStreamUrlEnc: this.cipher.encrypt(dto.mainStreamUrl),
@@ -151,20 +209,11 @@ export class CamerasService {
             clipAfterSec: dto.recording.clipAfterSec,
           }),
           nxCameraId: dto.nxCameraId ?? null,
-          activeVersion: 1,
-          versions: {
-            create: {
-              version: 1,
-              useCase: dto.useCase,
-              settings: dto.settings as Prisma.InputJsonObject,
-              schemaVersion,
-              authorType: actor.type,
-              authorId: actor.id,
-              authorName: actor.name,
-              note: dto.note ?? null,
-            },
-          },
+          ...(preparedUseCases.length > 0 && {
+            useCases: { create: preparedUseCases },
+          }),
         },
+        include: INCLUDE_USE_CASES,
       });
     } catch (err) {
       if (code(err) === 'P2002') {
@@ -172,7 +221,7 @@ export class CamerasService {
       }
       throw err;
     }
-    await this.notifier.notify(camera.id, 1);
+    await this.notifier.notify(camera.id, null);
     this.pathSync.request();
     return {
       camera,
@@ -338,9 +387,13 @@ export class CamerasService {
 
     const after =
       changed.length > 0
-        ? await this.prisma.camera.update({ where: { id }, data })
+        ? await this.prisma.camera.update({
+            where: { id },
+            data,
+            include: INCLUDE_USE_CASES,
+          })
         : before;
-    await this.notifier.notify(id, after.activeVersion);
+    await this.notifier.notify(id, null);
     this.pathSync.request();
     return {
       before,
@@ -350,7 +403,7 @@ export class CamerasService {
     };
   }
 
-  async remove(id: string): Promise<Camera> {
+  async remove(id: string): Promise<CameraWithUseCases> {
     const camera = await this.find(id);
     const [events, intervals, metrics] = await Promise.all([
       this.prisma.event.count({ where: { cameraId: id } }),

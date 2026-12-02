@@ -99,10 +99,16 @@ describe('WebSocket gateway at /ws', () => {
       state: 'running',
       fps: '4.5',
       lastFrameAt: '1760000000000',
-      appliedVersion: '3',
-      configError: '',
       restarts: '1',
-      live: JSON.stringify({ vehicles: 2 }),
+      useCases: JSON.stringify({
+        vehicle_gate: {
+          state: 'running',
+          fps: 4.5,
+          appliedVersion: 3,
+          configError: null,
+          live: { vehicles: 2 },
+        },
+      }),
       updatedAt: '1760000000500',
     });
   });
@@ -184,11 +190,17 @@ describe('WebSocket gateway at /ws', () => {
       state: 'running',
       fps: 4.5,
       lastFrameAt: 1760000000000,
-      appliedVersion: 3,
-      configError: null,
       restarts: 1,
-      live: { vehicles: 2 },
       updatedAt: 1760000000500,
+      useCases: {
+        vehicle_gate: {
+          state: 'running',
+          fps: 4.5,
+          appliedVersion: 3,
+          configError: null,
+          live: { vehicles: 2 },
+        },
+      },
     });
     expect(cameras.cam_b).toBeNull();
     expect(cameras.cam_c).toBeNull();

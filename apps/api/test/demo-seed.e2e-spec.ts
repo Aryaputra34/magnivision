@@ -12,6 +12,7 @@ const CAMERA_IDS = [
   'demo_cashier_presence',
   'demo_horse_riding',
   'demo_restaurant_counter',
+  'demo_restaurant_hub',
   'demo_restaurant_table',
   'demo_vehicle_gate',
 ];
@@ -35,7 +36,7 @@ describe('demo seed', () => {
       .set('Authorization', `Bearer ${TEST_ENGINE_TOKEN}`)
       .expect(200);
 
-  it('creates five cameras in group demo and three users with their roles; a second run creates nothing', async () => {
+  it('creates six cameras (including multi-usecase demo_restaurant_hub) in group demo and three users; a second run creates nothing', async () => {
     const first = await seedDemo(app, PASSWORD);
 
     expect([...first.cameras].sort()).toEqual(CAMERA_IDS);
@@ -45,11 +46,20 @@ describe('demo seed', () => {
       'demo-user',
     ]);
     const prisma = app.get(PrismaService);
-    const cameras = await prisma.camera.findMany({ orderBy: { id: 'asc' } });
+    const cameras = await prisma.camera.findMany({
+      include: { useCases: { orderBy: { useCase: 'asc' } } },
+      orderBy: { id: 'asc' },
+    });
     expect(cameras.map((c) => [c.id, c.engineGroup, c.sourceType])).toEqual(
       CAMERA_IDS.map((id) => [id, DEMO_GROUP, 'FILE']),
     );
     expect(cameras.every((c) => c.enabled && c.targetFps === 5)).toBe(true);
+    const hub = cameras.find((c) => c.id === 'demo_restaurant_hub')!;
+    expect(hub.useCases.map((u) => u.useCase)).toEqual([
+      'restaurant_counter',
+      'restaurant_table',
+    ]);
+
     const users = await prisma.user.findMany({ orderBy: { username: 'asc' } });
     expect(users.map((u) => [u.username, u.role])).toEqual([
       ['demo-manager', 'MANAGER'],
@@ -59,17 +69,22 @@ describe('demo seed', () => {
 
     const second = await seedDemo(app, PASSWORD);
     expect(second).toEqual({ cameras: [], users: [] });
-    expect(await prisma.camera.count()).toBe(5);
+    expect(await prisma.camera.count()).toBe(6);
     expect(await prisma.user.count()).toBe(3);
   });
 
-  it('GET /internal/engine/cameras?group=demo lists the five; group default lists none of them', async () => {
+  it('GET /internal/engine/cameras?group=demo lists the six; group default lists none of them', async () => {
     await seedDemo(app, PASSWORD);
 
     const demo = (await engineCameras('demo')).body as {
-      cameras: { id: string }[];
+      cameras: { id: string; useCases: { useCase: string }[] }[];
     };
     expect(demo.cameras.map((c) => c.id).sort()).toEqual(CAMERA_IDS);
+    const hub = demo.cameras.find((c) => c.id === 'demo_restaurant_hub')!;
+    expect(hub.useCases.map((u) => u.useCase)).toEqual([
+      'restaurant_counter',
+      'restaurant_table',
+    ]);
     const other = (await engineCameras('default')).body as {
       cameras: { id: string }[];
     };

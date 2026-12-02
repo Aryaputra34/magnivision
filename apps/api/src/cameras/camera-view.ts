@@ -1,17 +1,28 @@
-import type { Camera } from '../generated/prisma/client';
+import type { Camera, CameraUseCase } from '../generated/prisma/client';
 import type { Role } from '../generated/prisma/enums';
 import { mediamtxPaths } from '../mediamtx/paths';
 import type { UrlCipher } from './url-cipher';
 
 export type LiveUrls = { main: string; sub: string | null };
 
+export type CameraUseCaseView = {
+  id: string;
+  useCase: string;
+  enabled: boolean;
+  targetFps: number;
+  activeVersion: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type CameraWithUseCases = Camera & { useCases: CameraUseCase[] };
+
 export type UserCameraView = {
   id: string;
   name: string;
   area: string | null;
-  useCase: string;
   enabled: boolean;
-  activeVersion: number;
+  useCases: CameraUseCaseView[];
   /** WHEP endpoints behind Caddy; null for FILE or disabled cameras and without MediaMTX. */
   liveUrls: LiveUrls | null;
 };
@@ -44,24 +55,40 @@ export type SuperadminCameraView = ManagerCameraView & {
 export type CameraView =
   UserCameraView | ManagerCameraView | SuperadminCameraView;
 
+export function toCameraUseCaseView(uc: CameraUseCase): CameraUseCaseView {
+  return {
+    id: uc.id,
+    useCase: uc.useCase,
+    enabled: uc.enabled,
+    targetFps: uc.targetFps,
+    activeVersion: uc.activeVersion,
+    createdAt: uc.createdAt,
+    updatedAt: uc.updatedAt,
+  };
+}
+
 /**
  * What `role` may see of a camera. The stream URLs are decrypted only for SUPERADMIN; they
  * never appear in any other view. `live`: the API has MediaMTX configured (liveUrls).
  */
 export function toCameraView(
-  camera: Camera,
+  camera: CameraWithUseCases,
   role: Role,
   cipher: UrlCipher,
   live: boolean,
 ): CameraView {
   const paths = mediamtxPaths(camera);
+  const useCases = [...camera.useCases]
+    .sort((a, b) =>
+      a.useCase < b.useCase ? -1 : a.useCase > b.useCase ? 1 : 0,
+    )
+    .map(toCameraUseCaseView);
   const user: UserCameraView = {
     id: camera.id,
     name: camera.name,
     area: camera.area,
-    useCase: camera.useCase,
     enabled: camera.enabled,
-    activeVersion: camera.activeVersion,
+    useCases,
     liveUrls:
       live && camera.enabled && paths
         ? {

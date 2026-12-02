@@ -5,6 +5,7 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Req,
 } from '@nestjs/common';
 import {
@@ -26,15 +27,15 @@ import {
 } from './dto/config-version.dto';
 import { RollbackConfigDto, SaveConfigDto } from './dto/save-config.dto';
 
-@Controller('cameras/:id/config')
+@Controller('cameras/:id/usecases/:useCase/config')
 export class CameraConfigController {
   constructor(private readonly versions: ConfigVersionsService) {}
 
   /** Any role. */
   @Get()
   @ApiOkResponse({ type: ConfigVersionDto })
-  active(@Param('id') id: string) {
-    return this.versions.active(id);
+  active(@Param('id') id: string, @Param('useCase') useCase: string) {
+    return this.versions.active(id, useCase);
   }
 
   @MinRole('MANAGER')
@@ -43,8 +44,8 @@ export class CameraConfigController {
     type: [ConfigVersionSummaryDto],
     description: 'Newest first',
   })
-  list(@Param('id') id: string) {
-    return this.versions.list(id);
+  list(@Param('id') id: string, @Param('useCase') useCase: string) {
+    return this.versions.list(id, useCase);
   }
 
   @MinRole('MANAGER')
@@ -52,14 +53,15 @@ export class CameraConfigController {
   @ApiOkResponse({ type: ConfigVersionDetailDto })
   get(
     @Param('id') id: string,
+    @Param('useCase') useCase: string,
     @Param('version', ParseIntPipe) version: number,
   ) {
-    return this.versions.get(id, version);
+    return this.versions.get(id, useCase, version);
   }
 
   @MinRole('MANAGER')
-  @Post()
-  @ApiCreatedResponse({ type: SavedConfigDto })
+  @Put()
+  @ApiOkResponse({ type: SavedConfigDto })
   @ApiConflictResponse({
     type: ApiErrorBody,
     description: 'baseVersion is not the active version (STALE_VERSION)',
@@ -67,12 +69,14 @@ export class CameraConfigController {
   async save(
     @CurrentActor() actor: Actor,
     @Param('id') id: string,
+    @Param('useCase') useCase: string,
     @Body() dto: SaveConfigDto,
     @Req() req: Request,
   ): Promise<{ version: number }> {
     const { version, before, after, auditCamera } = await this.versions.save(
       actor,
       id,
+      useCase,
       dto,
     );
     setAudit(req, {
@@ -96,11 +100,12 @@ export class CameraConfigController {
   async rollback(
     @CurrentActor() actor: Actor,
     @Param('id') id: string,
+    @Param('useCase') useCase: string,
     @Body() dto: RollbackConfigDto,
     @Req() req: Request,
   ): Promise<{ version: number }> {
     const { version, before, after, auditCamera } =
-      await this.versions.rollback(actor, id, dto);
+      await this.versions.rollback(actor, id, useCase, dto);
     setAudit(req, {
       action: 'camera_config.rollback',
       entity: 'camera',

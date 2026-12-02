@@ -552,36 +552,41 @@ export class ModelsService implements OnApplicationBootstrap {
     });
   }
 
-  /** Ids of the cameras whose active settings use the model. */
+  /** Ids of the cameras whose active use-case settings use the model. */
   async camerasUsing(model: AiModel): Promise<string[]> {
-    const cameras = await this.prisma.camera.findMany({
-      select: { id: true, useCase: true, activeVersion: true },
-      orderBy: { id: 'asc' },
+    const useCases = await this.prisma.cameraUseCase.findMany({
+      select: { id: true, cameraId: true, useCase: true, activeVersion: true },
+      orderBy: [{ cameraId: 'asc' }, { useCase: 'asc' }],
     });
-    if (cameras.length === 0) return [];
-    const versions = await this.prisma.cameraConfigVersion.findMany({
+    if (useCases.length === 0) return [];
+    const versions = await this.prisma.cameraUseCaseConfigVersion.findMany({
       where: {
-        OR: cameras.map((c) => ({ cameraId: c.id, version: c.activeVersion })),
+        OR: useCases.map((uc) => ({
+          cameraUseCaseId: uc.id,
+          version: uc.activeVersion,
+        })),
       },
     });
-    const settingsOf = new Map(versions.map((v) => [v.cameraId, v.settings]));
+    const settingsOf = new Map(
+      versions.map((v) => [v.cameraUseCaseId, v.settings]),
+    );
     const topLevel = !model.filePath.includes('/');
-    const using: string[] = [];
-    for (const camera of cameras) {
-      const raw = settingsOf.get(camera.id);
+    const using = new Set<string>();
+    for (const uc of useCases) {
+      const raw = settingsOf.get(uc.id);
       if (!raw) continue;
       const settings = this.contracts.validator.withDefaults(
-        camera.useCase,
+        uc.useCase,
         raw as object,
       ) as { model_id?: string; model_name?: string };
       if (
         settings.model_id === model.id ||
         (topLevel && settings.model_name === model.filePath)
       ) {
-        using.push(camera.id);
+        using.add(uc.cameraId);
       }
     }
-    return using;
+    return [...using].sort();
   }
 
   /** Deletes the row, then the file. Returns the deleted row. */

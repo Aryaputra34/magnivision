@@ -1,4 +1,28 @@
 {
   "label": "Cashier presence",
-  "schemaVersion": 1
+  "description": "Monitor cashier desk attendance, staff presence, and customer queue.",
+  "category": "retail",
+  "schemaVersion": 1,
+  "defaultFps": 2,
+  "summary": [
+    {
+      "field": "clerkPresent",
+      "label": "Clerk",
+      "kind": "status",
+      "toneMap": {
+        "true": "ok",
+        "false": "warning"
+      }
+    },
+    {
+      "field": "clerkCount",
+      "label": "Staff",
+      "kind": "gauge"
+    },
+    {
+      "field": "visitorCount",
+      "label": "Queue",
+      "kind": "gauge"
+    }
+  ]
 }

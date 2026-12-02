@@ -174,18 +174,25 @@ def mask_url(url: str) -> str:
 def camera_payload(cam: dict, use_case: str, settings: dict) -> dict:
     source = cam["source"]
     nx_id = cam.get("nx_camera_id")
+    fps = cam.get("target_fps") or 10
     return {
         "id": cam["id"],
         "name": cam.get("name", cam["id"]),
-        "useCase": use_case,
         "enabled": cam.get("enabled", True),
         "sourceType": source_type(source),
         "mainStreamUrl": source,
-        "targetFps": cam.get("target_fps") or 10,
+        "targetFps": fps,
         "recordingPath": cam.get("recording_path"),
         "nxCameraId": None if not nx_id or nx_id == NO_NX_ID else nx_id,
-        "settings": settings,
-        "note": "imported from cameras.yaml",
+        "useCases": [
+            {
+                "useCase": use_case,
+                "enabled": True,
+                "targetFps": fps,
+                "settings": settings,
+                "note": "imported from cameras.yaml",
+            }
+        ],
     }
 
 

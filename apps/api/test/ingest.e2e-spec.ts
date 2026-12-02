@@ -295,22 +295,51 @@ describe('ingest: the events stream into Postgres', () => {
     });
   });
 
-  it('metric for the same minute twice keeps the last value', async () => {
+  it('metric for the same minute twice keeps the last value; two use cases on the same camera keep separate rows', async () => {
     await start();
     await xadd(metricMsg({ value: 1 }));
     await xadd(metricMsg({ value: 3 }));
+    await xadd(
+      metricMsg({
+        useCase: 'restaurant_counter',
+        name: 'occupied_tables',
+        value: 4,
+      }),
+    );
+    await xadd(
+      metricMsg({
+        useCase: 'restaurant_table',
+        name: 'occupied_tables',
+        value: 6,
+      }),
+    );
     await drained();
 
     expect(
       await ownerQuery(
-        `SELECT "cameraId", "name", "minute", "value" FROM "Metric"`,
+        `SELECT "cameraId", "useCase", "name", "minute", "value" FROM "Metric" ORDER BY "useCase", "name"`,
       ),
     ).toEqual([
       {
         cameraId: 'cam_a',
+        useCase: 'cashier_presence',
         name: 'queue_length',
         minute: new Date('2026-10-09T10:00:00.000Z'),
         value: 3,
+      },
+      {
+        cameraId: 'cam_a',
+        useCase: 'restaurant_counter',
+        name: 'occupied_tables',
+        minute: new Date('2026-10-09T10:00:00.000Z'),
+        value: 4,
+      },
+      {
+        cameraId: 'cam_a',
+        useCase: 'restaurant_table',
+        name: 'occupied_tables',
+        minute: new Date('2026-10-09T10:00:00.000Z'),
+        value: 6,
       },
     ]);
   });

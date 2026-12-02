@@ -8,6 +8,7 @@ describe('SiteSettingsService', () => {
       brandSubtitle: 'Video Analytics Platform',
       brandLogoUrl: '/branding/logo.svg',
       timeZone: 'Asia/Makassar',
+      maxUseCasesPerCamera: 6,
       recordingRetentionDays: 30,
       snapshotRetentionDays: 60,
       auditSnapshotRetentionDays: 300,
@@ -23,6 +24,7 @@ describe('SiteSettingsService', () => {
 
     await service.onModuleInit(); // boots anyway
     expect(service.current.siteName).toBe('MagniVision');
+    expect(service.current.maxUseCasesPerCamera).toBe(4);
     expect(service.current.recordingRetentionDays).toBe(7);
     expect(service.branding).toEqual({
       siteName: 'MagniVision',

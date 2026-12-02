@@ -74,16 +74,15 @@ describe('system log, audit cameras and model_validation_failed', () => {
       .send({
         id,
         name: id,
-        useCase: 'cashier_presence',
         sourceType: 'RTSP',
         mainStreamUrl: 'rtsp://10.1.2.3/main',
         auditCamera,
-        settings,
+        useCases: [{ useCase: 'cashier_presence', settings }],
       })
       .expect(201);
   const saveConfig = (id: string, baseVersion: number, cookie = manager) =>
     http()
-      .post(`/api/v1/cameras/${id}/config`)
+      .put(`/api/v1/cameras/${id}/usecases/cashier_presence/config`)
       .set('Cookie', cookie)
       .send({ baseVersion, settings: { ...settings, clerk_zone: MOVED } });
   const auditFlags = async (action: string, entityId: string) =>
@@ -142,8 +141,8 @@ describe('system log, audit cameras and model_validation_failed', () => {
     const forManager = notices(managerSocket);
     const forUser = notices(userSocket);
 
-    await saveConfig('cam_audit', 1).expect(201);
-    await saveConfig('cam_plain', 1).expect(201);
+    await saveConfig('cam_audit', 1).expect(200);
+    await saveConfig('cam_plain', 1).expect(200);
     await wait(600);
 
     expect(await auditFlags('camera_config.save', 'cam_audit')).toEqual([true]);
@@ -188,9 +187,11 @@ describe('system log, audit cameras and model_validation_failed', () => {
       .set('Cookie', manager)
       .send({ name: 'Renamed' })
       .expect(200);
-    await saveConfig('cam_flip', 1).expect(201);
+    await saveConfig('cam_flip', 1).expect(200);
     await http()
-      .post('/api/v1/cameras/cam_flip/config/rollback')
+      .post(
+        '/api/v1/cameras/cam_flip/usecases/cashier_presence/config/rollback',
+      )
       .set('Cookie', manager)
       .send({ baseVersion: 2, version: 1 })
       .expect(201);

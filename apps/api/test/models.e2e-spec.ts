@@ -58,10 +58,9 @@ describe('AI model registry', () => {
       .send({
         id,
         name: id,
-        useCase: 'cashier_presence',
         sourceType: 'FILE',
         mainStreamUrl: 'file:///tmp/x.mp4',
-        settings,
+        useCases: [{ useCase: 'cashier_presence', settings }],
       })
       .expect(201);
 

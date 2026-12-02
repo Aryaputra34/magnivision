@@ -6,12 +6,12 @@ import { ownerQuery } from '../setup/db';
  * statement). Times are anything Postgres reads as a timestamptz, e.g. ISO strings.
  */
 
-/** Inserts a camera. Defaults: a FILE camera, use case cashier_presence, recording on (FILE has no clips). */
+/** Inserts a camera (and, when `useCase` is given or omitted, one enabled CameraUseCase row). */
 export async function addCamera(
   id: string,
   opts: {
     name?: string;
-    useCase?: string;
+    useCase?: string | null;
     sourceType?: 'FILE' | 'RTSP';
     recordingEnabled?: boolean;
     clipBeforeSec?: number;
@@ -19,16 +19,37 @@ export async function addCamera(
   } = {},
 ): Promise<void> {
   await ownerQuery(
-    `INSERT INTO "Camera" ("id", "name", "useCase", "sourceType", "mainStreamUrlEnc",
-                           "recordingEnabled", "clipBeforeSec", "clipAfterSec", "activeVersion", "updatedAt")
-     VALUES ($1, $2, $3, $7::"SourceType", 'enc', $4, $5, $6, 1, now())`,
+    `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc",
+                           "recordingEnabled", "clipBeforeSec", "clipAfterSec", "updatedAt")
+     VALUES ($1, $2, $6::"SourceType", 'enc', $3, $4, $5, now())`,
     id,
     opts.name ?? id,
-    opts.useCase ?? 'cashier_presence',
     opts.recordingEnabled ?? true,
     opts.clipBeforeSec ?? 15,
     opts.clipAfterSec ?? 15,
     opts.sourceType ?? 'FILE',
+  );
+  const useCase =
+    opts.useCase === undefined ? 'cashier_presence' : opts.useCase;
+  if (useCase !== null) {
+    await addCameraUseCase(id, useCase);
+  }
+}
+
+/** Inserts one CameraUseCase row on an existing camera. */
+export async function addCameraUseCase(
+  cameraId: string,
+  useCase: string,
+  opts: { enabled?: boolean; targetFps?: number; activeVersion?: number } = {},
+): Promise<void> {
+  await ownerQuery(
+    `INSERT INTO "CameraUseCase" ("id", "cameraId", "useCase", "enabled", "targetFps", "activeVersion", "updatedAt")
+     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, now())`,
+    cameraId,
+    useCase,
+    opts.enabled ?? true,
+    opts.targetFps ?? 5,
+    opts.activeVersion ?? 1,
   );
 }
 

@@ -13,13 +13,11 @@ import { asRole } from './helpers/auth';
 import { count } from './helpers/ingest';
 import { flushRedis, ownerQuery, resetDb } from './setup/db';
 
-// each test may wait for the feed (the 30 s default is shorter than its own waits)
 jest.setTimeout(60_000);
 
 const PASSWORD = 'demo-password-123';
 const FRAMES = join(__dirname, '..', 'demo', 'frames');
 
-/** Polls `probe` every 50 ms until it is truthy; throws after `ms`. */
 async function until<T>(
   probe: () => Promise<T | false | undefined | null>,
   what: string,
@@ -32,6 +30,22 @@ async function until<T>(
     if (Date.now() > deadline) throw new Error(`timed out: ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
+}
+
+type StatusSlotMap = Record<
+  string,
+  {
+    state: string;
+    fps: number;
+    appliedVersion: number | null;
+    configError: string | null;
+    live: Record<string, unknown>;
+  }
+>;
+
+function parseSlots(hash: Record<string, string>): StatusSlotMap {
+  if (!hash.useCases) return {};
+  return JSON.parse(hash.useCases) as StatusSlotMap;
 }
 
 describe('demo feed', () => {
@@ -73,7 +87,6 @@ describe('demo feed', () => {
       seed: 42,
       tz: 'Asia/Jakarta',
       signal: controller.signal,
-      // the clock decides who is silent: the tests must not depend on it
       silence: false,
       ...over,
     });
@@ -100,7 +113,6 @@ describe('demo feed', () => {
         (await count('Metric')) > 0,
       'rows in Event, Interval and Metric',
     );
-    // the stream is drained: nothing the feed wrote is left unread
     await until(async () => {
       const groups = (await redis.xinfo('GROUPS', 'events')) as unknown[][];
       const flat = groups[0] ?? [];
@@ -121,30 +133,46 @@ describe('demo feed', () => {
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     await second.stop();
 
-    // a second backfill would add thousands; the restart adds engine_started and a few live messages
     expect((await redis.xlen('events')) - before).toBeLessThan(50);
-    // every close had its open: the feed never sent an interval it could not account for
     expect(await count('DeadEvent')).toBe(0);
   }, 120_000);
 
-  it('cam:demo_vehicle_gate:status has appliedVersion = activeVersion, and cam:demo_vehicle_gate:frame exists', async () => {
+  it('cam:demo_vehicle_gate:status and multi-usecase cam:demo_restaurant_hub:status report per-useCase appliedVersion and frame', async () => {
     start();
 
     const status = await until(async () => {
       const hash = await redis.hgetall('cam:demo_vehicle_gate:status');
-      return hash.appliedVersion ? hash : null;
+      return hash.useCases ? hash : null;
     }, 'the status hash');
-    const camera = await app
-      .get(PrismaService)
-      .camera.findUniqueOrThrow({ where: { id: 'demo_vehicle_gate' } });
+    const uc = await app.get(PrismaService).cameraUseCase.findUniqueOrThrow({
+      where: {
+        cameraId_useCase: {
+          cameraId: 'demo_vehicle_gate',
+          useCase: 'vehicle_gate',
+        },
+      },
+    });
 
     expect(status).toMatchObject({
       state: 'running',
-      appliedVersion: String(camera.activeVersion),
       engineGroup: 'demo',
-      useCase: 'vehicle_gate',
+    });
+    expect(parseSlots(status).vehicle_gate).toMatchObject({
+      state: 'running',
+      appliedVersion: uc.activeVersion,
+      configError: null,
     });
     expect(await redis.pttl('cam:demo_vehicle_gate:status')).toBeGreaterThan(0);
+
+    const hubStatus = await until(async () => {
+      const hash = await redis.hgetall('cam:demo_restaurant_hub:status');
+      return hash.useCases ? hash : null;
+    }, 'the multi-usecase hub status hash');
+    expect(Object.keys(parseSlots(hubStatus)).sort()).toEqual([
+      'restaurant_counter',
+      'restaurant_table',
+    ]);
+
     await until(
       async () => (await redis.exists('cam:demo_vehicle_gate:frame')) === 1,
       'the frame',
@@ -157,30 +185,31 @@ describe('demo feed', () => {
     start();
     await until(async () => {
       const hash = await redis.hgetall('cam:demo_horse_riding:status');
-      return hash.appliedVersion === '1' ? hash : null;
+      return parseSlots(hash).horse_riding?.appliedVersion === 1 ? hash : null;
     }, 'the first status');
     const { cookie } = await asRole(app, 'SUPERADMIN');
     const http = () => request(app.getHttpServer());
     const active = (
       await http()
-        .get('/api/v1/cameras/demo_horse_riding/config')
+        .get('/api/v1/cameras/demo_horse_riding/usecases/horse_riding/config')
         .set('Cookie', cookie)
         .expect(200)
     ).body as { settings: Record<string, unknown> };
 
     await http()
-      .post('/api/v1/cameras/demo_horse_riding/config')
+      .put('/api/v1/cameras/demo_horse_riding/usecases/horse_riding/config')
       .set('Cookie', cookie)
       .send({
         baseVersion: 1,
         settings: { ...active.settings, trace_length: 33 },
       })
-      .expect(201);
+      .expect(200);
 
     await until(
-      async () =>
-        (await redis.hget('cam:demo_horse_riding:status', 'appliedVersion')) ===
-        '2',
+      async () => {
+        const hash = await redis.hgetall('cam:demo_horse_riding:status');
+        return parseSlots(hash).horse_riding?.appliedVersion === 2;
+      },
       'appliedVersion 2',
       3_000,
     );
@@ -190,26 +219,29 @@ describe('demo feed', () => {
     start({ resyncEveryMs: 500 });
     await until(async () => {
       const hash = await redis.hgetall('cam:demo_cashier_presence:status');
-      return hash.appliedVersion === '1' ? hash : null;
+      return parseSlots(hash).cashier_presence?.appliedVersion === 1
+        ? hash
+        : null;
     }, 'the first status');
 
-    // version 2 appears in the database with no notice published, as when a notice is lost
     await ownerQuery(
-      `INSERT INTO "CameraConfigVersion"
-         ("cameraId", "version", "useCase", "settings", "schemaVersion", "authorType", "authorId", "authorName", "createdAt")
-       SELECT "cameraId", 2, "useCase", "settings", "schemaVersion", "authorType", "authorId", "authorName", now()
-       FROM "CameraConfigVersion" WHERE "cameraId" = 'demo_cashier_presence' AND "version" = 1`,
+      `INSERT INTO "CameraUseCaseConfigVersion"
+         ("cameraUseCaseId", "version", "settings", "schemaVersion", "authorType", "authorId", "authorName", "createdAt")
+       SELECT v."cameraUseCaseId", 2, v."settings", v."schemaVersion", v."authorType", v."authorId", v."authorName", now()
+       FROM "CameraUseCaseConfigVersion" v
+       JOIN "CameraUseCase" cuc ON cuc.id = v."cameraUseCaseId"
+       WHERE cuc."cameraId" = 'demo_cashier_presence' AND cuc."useCase" = 'cashier_presence' AND v."version" = 1`,
     );
     await ownerQuery(
-      `UPDATE "Camera" SET "activeVersion" = 2 WHERE "id" = 'demo_cashier_presence'`,
+      `UPDATE "CameraUseCase" SET "activeVersion" = 2
+       WHERE "cameraId" = 'demo_cashier_presence' AND "useCase" = 'cashier_presence'`,
     );
 
     await until(
-      async () =>
-        (await redis.hget(
-          'cam:demo_cashier_presence:status',
-          'appliedVersion',
-        )) === '2',
+      async () => {
+        const hash = await redis.hgetall('cam:demo_cashier_presence:status');
+        return parseSlots(hash).cashier_presence?.appliedVersion === 2;
+      },
       'appliedVersion 2 without a notice',
       5_000,
     );

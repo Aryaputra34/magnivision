@@ -59,7 +59,8 @@ def run(env: EngineEnv, stop: threading.Event, *, loader=None, preview: bool = F
             boxes_pub.start()
 
         api = EngineApi(env.api_url, env.engine_token, env.engine_group)
-        deps = WorkerDeps(pool=pool, events=events, snapshots=snapshots, nx_client=nx_client, device=env.device, boxes=boxes_pub)
+        deps = WorkerDeps(pool=pool, events=events, snapshots=snapshots, nx_client=nx_client, device=env.device,
+                          boxes=boxes_pub, preview=preview)
         publisher = StatusPublisher(client, lambda: list(supervisor.workers.values()),
                                     engine_group=env.engine_group, boot_id=boot_id)
         supervisor = Supervisor(api, deps, on_stop=publisher.forget)
@@ -120,10 +121,10 @@ def _run_with_windows(supervisor: Supervisor, stop: threading.Event) -> None:
     thread.start()
     try:
         while not stop.is_set():
-            for camera_id, pipeline in supervisor.pipelines().items():
+            for (_, use_case), pipeline in supervisor.pipelines().items():
                 frame = pipeline.latest_frame()
                 if frame is not None:
-                    cv2.imshow(f"MagniVision - {pipeline.camera_name}", frame)
+                    cv2.imshow(f"MagniVision - {pipeline.camera_name} ({use_case})", frame)
             if cv2.waitKey(30) & 0xFF == ord("q"):
                 stop.set()
     finally:

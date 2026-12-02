@@ -225,42 +225,45 @@ class VehicleGatePipeline(BasePipeline):
                         timestamp_ms=timestamp_ms
                     )
 
-        # 6. Annotations
-        annotated_frame = frame.copy()
-        annotated_frame = self.line_zone_annotator.annotate(annotated_frame, line_counter=self.line_zone)
-        annotated_frame = self.trace_annotator.annotate(annotated_frame, detections=detections)
-        annotated_frame = self.box_annotator.annotate(annotated_frame, detections=detections)
+        # 6. Annotations (draw-on-demand: skipped when headless with no debug viewer or pending event snapshot)
+        if self.should_annotate:
+            annotated_frame = frame.copy()
+            annotated_frame = self.line_zone_annotator.annotate(annotated_frame, line_counter=self.line_zone)
+            annotated_frame = self.trace_annotator.annotate(annotated_frame, detections=detections)
+            annotated_frame = self.box_annotator.annotate(annotated_frame, detections=detections)
 
-        # Draw vehicle labels with detected license plate numbers
-        labels = []
-        if detections.tracker_id is not None:
-            for tracker_id, class_id in zip(detections.tracker_id, detections.class_id):
-                v_name = CLASS_NAMES.get(class_id, "vehicle")
-                plate_info = self.vehicle_plates.get(tracker_id, {})
-                plate_txt = plate_info.get("plate_text", "")
-                if plate_txt:
-                    labels.append(f"#{tracker_id} {v_name} [{plate_txt}]")
-                else:
-                    labels.append(f"#{tracker_id} {v_name}")
-        annotated_frame = self.label_annotator.annotate(annotated_frame, detections=detections, labels=labels)
+            # Draw vehicle labels with detected license plate numbers
+            labels = []
+            if detections.tracker_id is not None:
+                for tracker_id, class_id in zip(detections.tracker_id, detections.class_id):
+                    v_name = CLASS_NAMES.get(class_id, "vehicle")
+                    plate_info = self.vehicle_plates.get(tracker_id, {})
+                    plate_txt = plate_info.get("plate_text", "")
+                    if plate_txt:
+                        labels.append(f"#{tracker_id} {v_name} [{plate_txt}]")
+                    else:
+                        labels.append(f"#{tracker_id} {v_name}")
+            annotated_frame = self.label_annotator.annotate(annotated_frame, detections=detections, labels=labels)
 
-        # Draw detected license plate bounding boxes & texts
-        for p in current_plates_to_draw:
-            px1, py1, px2, py2 = p["plate_bbox"]
-            txt = p["plate_text"]
-            is_val = p.get("is_valid", False)
-            box_color = (0, 255, 255) if is_val else (0, 165, 255)
-            cv2.rectangle(annotated_frame, (px1, py1), (px2, py2), box_color, 2)
-            cv2.putText(annotated_frame, txt, (px1, max(20, py1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, box_color, 2, cv2.LINE_AA)
+            # Draw detected license plate bounding boxes & texts
+            for p in current_plates_to_draw:
+                px1, py1, px2, py2 = p["plate_bbox"]
+                txt = p["plate_text"]
+                is_val = p.get("is_valid", False)
+                box_color = (0, 255, 255) if is_val else (0, 165, 255)
+                cv2.rectangle(annotated_frame, (px1, py1), (px2, py2), box_color, 2)
+                cv2.putText(annotated_frame, txt, (px1, max(20, py1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.55, box_color, 2, cv2.LINE_AA)
 
-        # Top banner stats & recent audits
-        anpr_status = "ANPR: ACTIVE" if self.anpr_enabled else "ANPR: OFF"
-        cv2.putText(annotated_frame, f"{self.camera_name} | {anpr_status}", (20, 35), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
-        cv2.putText(annotated_frame, f"TOTAL IN: {self.line_zone.in_count} | TOTAL OUT: {self.line_zone.out_count}", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
-        if self.recent_audits:
-            last = self.recent_audits[-1]
-            last_text = f"LAST: {last['plate']} ({last['direction']})"
-            cv2.putText(annotated_frame, last_text, (20, 105), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+            # Top banner stats & recent audits
+            anpr_status = "ANPR: ACTIVE" if self.anpr_enabled else "ANPR: OFF"
+            cv2.putText(annotated_frame, f"{self.camera_name} | {anpr_status}", (20, 35), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 255, 255), 2)
+            cv2.putText(annotated_frame, f"TOTAL IN: {self.line_zone.in_count} | TOTAL OUT: {self.line_zone.out_count}", (20, 70), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
+            if self.recent_audits:
+                last = self.recent_audits[-1]
+                last_text = f"LAST: {last['plate']} ({last['direction']})"
+                cv2.putText(annotated_frame, last_text, (20, 105), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+        else:
+            annotated_frame = frame
 
         self.emit_status({
             "inCount": self.line_zone.in_count,

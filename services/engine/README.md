@@ -1,7 +1,8 @@
 # Zoo Vision engine
 
-Python vision engine: one worker per camera runs a YOLO + ByteTrack pipeline (cashier, restaurant,
-tables, vehicle gate, horse riding) and sends events to the web dashboard.
+Python vision engine: one worker per camera decodes a single video stream and fans frames out to 0..N
+independent use-case pipeline slots (cashier, restaurant, tables, vehicle gate, horse riding), each
+throttled to its own `targetFps`, and sends events to the web dashboard.
 
 Every command below runs from this folder (`services/engine/`). Relative paths, such as `models/...` and
 `sample_data/...`, are relative to it.
@@ -16,9 +17,12 @@ Every command below runs from this folder (`services/engine/`). Relative paths, 
 The engine has no config file. Its static settings are environment variables (table below). Its cameras come
 from the API: at start it fetches the enabled cameras of its `ENGINE_GROUP` from `GET /internal/engine/cameras`
 (with `ENGINE_TOKEN`), and fetches again on every `cfg:changed` message, every Redis reconnect and every
-60 s. A change saved in the web UI is applied between two frames, without reconnecting the stream. The engine
-reports each camera in Redis as `cam:{id}:status` (every 5 s) and `cam:{id}:frame` (a JPEG every 2 s), which
-the API serves; it also runs the model validation and ONNX conversion jobs from the `model:jobs` queue.
+60 s. Cameras with no enabled use cases (`useCases: []`) are not decoded. Adding, updating, or removing a
+single use case applies between two frames without reconnecting the stream or resetting sibling use cases.
+The engine reports each camera in Redis as `cam:{id}:status` (every 5 s, including the per-use-case
+`useCases` map) and `cam:{id}:frame` (a shared raw JPEG every 2 s), publishes annotated debug JPEGs to
+`cam:{id}:debugframes:{useCase}` only while `cam:{id}:debug:{useCase}` exists (draw-on-demand), and runs
+model validation and ONNX conversion jobs from the `model:jobs` queue.
 
 Add cameras through the API, not by editing files. To load a YAML camera list once, use
 `tools/import_yaml_config.py` (see [the quickstart](../../docs/10_LOCAL_QUICKSTART.md)); the file it reads is

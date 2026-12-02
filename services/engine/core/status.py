@@ -30,8 +30,11 @@ FRAME_QUALITY = 80
 TICK_S = 0.25
 
 
-def _text(value) -> str:
-    return "" if value is None else str(value)
+def _slots_of(w) -> dict:
+    snapshot = getattr(w, "slots_snapshot", None)
+    if callable(snapshot):
+        return snapshot()
+    return getattr(w, "slots", {})
 
 
 class StatusPublisher(threading.Thread):
@@ -113,20 +116,27 @@ class StatusPublisher(threading.Thread):
         state = w.state
         if state == "running" and last_frame_at is not None and now - last_frame_at > RECONNECTING_AFTER_S:
             state = "reconnecting"
-        pipeline = w.pipeline
+        use_cases = {}
+        for uc_id, slot in sorted(_slots_of(w).items()):
+            slot_state = "reconnecting" if (state == "reconnecting" and slot.state == "running") else slot.state
+            pipeline = slot.pipeline
+            use_cases[uc_id] = {
+                "state": slot_state,
+                "fps": round(float(slot.fps), 1),
+                "appliedVersion": slot.applied_version,
+                "configError": slot.config_error,
+                "live": pipeline.live if pipeline is not None else {},
+            }
         key = f"cam:{w.id}:status"
         fields = {
             "state": state,
             "fps": f"{w.fps:.1f}",
             "lastFrameAt": "" if last_frame_at is None else str(int(last_frame_at * 1000)),
-            "appliedVersion": _text(w.applied_version),
-            "configError": _text(w.config_error),
-            "useCase": w.config.use_case,
             "engineGroup": self._group,
             "bootId": self._boot_id,
             "restarts": str(w.restarts),
             # a value JSON cannot hold (a numpy number, ...) goes out as its text
-            "live": json.dumps(pipeline.live if pipeline is not None else {}, default=str),
+            "useCases": json.dumps(use_cases, default=str),
             "updatedAt": str(int(now * 1000)),
         }
         pipe = self._r.pipeline(transaction=False)
@@ -159,7 +169,11 @@ class StatusPublisher(threading.Thread):
 
 
 def _signature(w) -> tuple:
-    return w.state, w.applied_version, w.config_error
+    slots = tuple(
+        (uc_id, slot.state, slot.applied_version, slot.config_error)
+        for uc_id, slot in sorted(_slots_of(w).items())
+    )
+    return w.state, slots
 
 
 def _encode(frame) -> bytes | None:

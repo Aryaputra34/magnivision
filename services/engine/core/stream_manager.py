@@ -96,6 +96,11 @@ class StreamManager:
         self._file_period = 1.0 / FILE_FPS_DEFAULT  # a file: seconds between two of its frames
         self._next_due: Optional[float] = None  # a file: when its next frame is due, on _clock
 
+    def set_target_fps(self, target_fps: int) -> None:
+        """Updates the yield rate in-place without reconnecting the capture."""
+        self.target_fps = target_fps
+        self.frame_interval = 1.0 / target_fps if target_fps > 0 else 0.1
+
     def start(self):
         """Opens the source, then starts the background frame reader thread."""
         self._connect()

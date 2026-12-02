@@ -48,16 +48,24 @@ class Supervisor:
         self._api_down = False
         self._closed = False
 
-    def pipelines(self) -> dict[str, BasePipeline]:
-        return {camera_id: w.pipeline for camera_id, w in self.workers.items() if w.pipeline is not None}
+    def pipelines(self) -> dict[tuple[str, str], BasePipeline]:
+        out: dict[tuple[str, str], BasePipeline] = {}
+        for camera_id, w in self.workers.items():
+            for use_case, pipeline in w.pipelines().items():
+                out[(camera_id, use_case)] = pipeline
+        return out
 
     def reconcile(self, configs: list[CameraConfig], keep: Iterable[str] = ()) -> None:
-        """Starts the workers of new cameras, stops the ones no longer listed (config_change), updates the rest. A
-        camera in `keep` (its snapshot entry did not parse) is left as it is."""
+        """Starts the workers of new cameras, stops the ones no longer listed or without enabled use cases
+        (config_change), updates the rest. A camera in `keep` (its snapshot entry did not parse) is left as it is."""
         wanted: dict[str, CameraConfig] = {}
         for config in configs:
             if config.id in wanted:
                 logger.warning("[%s] The camera is listed twice; using its last entry", config.id)
+            if not config.use_cases:
+                wanted.pop(config.id, None)
+                logger.info("[%s] Camera has no enabled use cases: skipping decode", config.id)
+                continue
             wanted[config.id] = config
         listed = set(wanted) | set(keep)
         with self._lock:
@@ -71,8 +79,11 @@ class Supervisor:
                 try:
                     worker = self.workers.get(camera_id)
                     if worker is None:
-                        logger.info("[%s] Camera added: %s v%d, stream %s at %d fps", camera_id, config.use_case,
-                                    config.version, mask_url(config.source_url), config.target_fps)
+                        uc_summary = ", ".join(
+                            f"{u.use_case} v{u.version}@{u.target_fps}fps" for u in config.use_cases
+                        )
+                        logger.info("[%s] Camera added: [%s], stream %s at %d fps", camera_id, uc_summary,
+                                    mask_url(config.source_url), config.effective_stream_fps)
                         self._start(config)
                     else:
                         worker.update(config)
@@ -128,7 +139,7 @@ class Supervisor:
                 start_from = worker.restart_config()
                 try:
                     successor = self._start(start_from, restarts=worker.restarts + 1,
-                                            rejected=worker.rejected_versions)
+                                            rejected=worker.rejected_versions_by_slot())
                     if start_from != worker.config:
                         successor.update(worker.config)
                 except Exception:  # the camera is out of `workers`, so the next sync starts it again
@@ -181,11 +192,12 @@ class Supervisor:
             logger.exception("The config sync failed")
             return False
 
-    def _start(self, config: CameraConfig, *, restarts: int = 0, rejected: Iterable[int] = ()) -> CameraWorker:
+    def _start(self, config: CameraConfig, *, restarts: int = 0,
+               rejected: dict[str, set[int]] | None = None) -> CameraWorker:
         """Under _lock."""
-        worker = self.worker_factory(config, self.deps, clock=self.clock)
+        kwargs = {"rejected": rejected} if rejected else {}
+        worker = self.worker_factory(config, self.deps, clock=self.clock, **kwargs)
         worker.restarts = restarts
-        worker.rejected_versions.update(rejected)  # already reported: a restart doesn't report them again
         worker.start()
         self.workers = {**self.workers, config.id: worker}
         return worker

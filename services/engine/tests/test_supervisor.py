@@ -1,10 +1,10 @@
-"""Supervisor: reconcile against the API's snapshot, debounced and periodic syncs, the stall watchdog."""
+"""Supervisor: reconcile against the API's snapshot, zero-usecase skip, debounced/periodic syncs, stall watchdog."""
 
 import threading
 import time
 
 import pytest
-from conftest import camera_threads, cfg, opened_tables, people_in, sessions, table_dict, wait_until
+from conftest import camera_threads, cfg, opened_tables, people_in, sessions, table_dict, uc_cfg, wait_until
 from core.camera_config import ApiError
 from core.supervisor import Supervisor
 from usecases.restaurant_table.pipeline import TableOccupancyPipeline
@@ -96,12 +96,29 @@ def test_reconcile_starts_new_stops_removed_and_updates_the_rest(make_sup, fake_
     assert set(sup.workers) == {"a", "c"} and sup.workers["a"] is a and stopped == ["b"]
     b_closes = sessions(stream, "interval_close", "b")
     assert len(b_closes) == 2 and {m["endReason"] for m in b_closes} == {"config_change"}
-    assert wait_until(lambda: a.applied_version == 2 and sup.workers["c"].state == "running")
-    assert set(sup.pipelines()) == {"a", "c"} and sup.pipelines()["a"] is a.pipeline
+    assert wait_until(lambda: a.slots["restaurant_table"].applied_version == 2 and sup.workers["c"].state == "running")
+    assert set(sup.pipelines()) == {("a", "restaurant_table"), ("c", "restaurant_table")}
+    assert sup.pipelines()[("a", "restaurant_table")] is a.slots["restaurant_table"].pipeline
 
     sup.shutdown()
     assert sorted(stopped) == ["a", "b", "c"]
     assert {m["endReason"] for m in sessions(stream, "interval_close", "a")} == {"engine_stop"}
+
+
+def test_reconcile_skips_cameras_without_enabled_use_cases(make_sup, streams):
+    stopped, ref = [], []
+    sup = make_sup(FakeApi(), on_stop=recorder(ref, stopped))
+    ref.append(sup)
+
+    # Camera with useCases: [] starts no worker and opens no stream
+    sup.reconcile([cfg(id="idle", use_cases=()), cfg(id="active")])
+    assert set(sup.workers) == {"active"}
+    assert wait_until(lambda: sup.workers["active"].state == "running")
+    assert streams.started() == 1
+
+    # Disabling all use cases on an active camera stops its worker and calls on_stop
+    sup.reconcile([cfg(id="idle", use_cases=()), cfg(id="active", use_cases=())])
+    assert sup.workers == {} and stopped == ["active"] and streams.stopped() == 1
 
 
 def test_sync_failure_keeps_running_cameras(make_sup, streams, caplog):
@@ -157,17 +174,29 @@ def test_resync_runs_without_a_request(make_sup, run_sup):
     assert wait_until(lambda: api.calls >= 3)
 
 
-def test_a_slow_stop_does_not_hold_up_the_other_cameras(make_sup, fake_yolo):
+def test_a_slow_stop_does_not_hold_up_the_other_cameras(make_sup, fake_yolo, monkeypatch):
     stopped, ref = [], []
     sup = make_sup(FakeApi(), on_stop=recorder(ref, stopped))
     ref.append(sup)
     b = cfg(id="b", model_path="b.onnx")
     sup.reconcile([b])
     assert wait_until(lambda: sup.workers["b"].state == "running")
-    fake_yolo.load_gate.clear()
+
+    # Block only camera `a`'s pipeline call so its stop() waits until released, while `b` and `c` stay free
+    block_a = threading.Event()
+    in_a = threading.Event()
+    orig_process = TableOccupancyPipeline.process_frame
+
+    def blocking_a(self, frame, ts):
+        if self.camera_id == "a":
+            in_a.set()
+            block_a.wait(10)
+        return orig_process(self, frame, ts)
+
+    monkeypatch.setattr(TableOccupancyPipeline, "process_frame", blocking_a)
     sup.reconcile([b, cfg(id="a", model_path="a.onnx")])
     a = sup.workers["a"]
-    assert wait_until(lambda: fake_yolo.load_started == 2)  # a's thread is in its first model load: its stop waits
+    assert wait_until(in_a.is_set)
 
     reconciled = threading.Event()
 
@@ -178,15 +207,15 @@ def test_a_slow_stop_does_not_hold_up_the_other_cameras(make_sup, fake_yolo):
 
     thread = threading.Thread(target=remove_a_update_b_add_c, daemon=True)
     thread.start()
-    assert wait_until(lambda: sup.workers["b"].applied_version == 2 and "c" in sup.workers
-                      and sup.workers["c"].applied_version == 1)
+    assert wait_until(lambda: sup.workers["b"].slots["restaurant_table"].applied_version == 2
+                      and "c" in sup.workers and sup.workers["c"].slots["restaurant_table"].applied_version == 1)
     assert "a" not in sup.workers and a.state != "stopped" and stopped == [] and not reconciled.is_set()
     checker = threading.Thread(target=sup.check_stalls, daemon=True)  # the lock is free while a stops
     checker.start()
     checker.join(2)
     assert not checker.is_alive()
 
-    fake_yolo.load_gate.set()
+    block_a.set()
     assert wait_until(reconciled.is_set)
     thread.join(5)
     assert stopped == ["a"] and a.state == "stopped"
@@ -221,7 +250,8 @@ def test_stalled_worker_is_replaced(make_sup, fake_yolo, streams, stream, monkey
     assert new.restarts == 1 and old.state == "stopped" and stopped == ["a"]
     assert sup.workers["dead"] is dead and (dead.state, dead.restarts) == ("starting", 0)  # never restarted
     assert [m["endReason"] for m in sessions(stream, "interval_close", "a")] == ["engine_stop"]
-    assert wait_until(lambda: new.pipeline is not None and new.applied_version == 1)
+    assert wait_until(lambda: new.slots["restaurant_table"].pipeline is not None
+                      and new.slots["restaurant_table"].applied_version == 1)
 
 
 def test_a_restart_keeps_running_the_applied_version_when_the_newest_was_rejected(make_sup, stream, monkeypatch):
@@ -241,7 +271,7 @@ def test_a_restart_keeps_running_the_applied_version_when_the_newest_was_rejecte
     bad = table_dict("T1")
     bad["tables"][0]["polygon"] = [[0, 0], [1, 0]]
     sup.reconcile([cfg(id="a", version=2, settings=bad, name="Renamed")])
-    assert old.config_error.startswith("v2 rejected: ")
+    assert old.slots["restaurant_table"].config_error.startswith("v2 rejected: ")
     broken.set()
 
     def replaced():
@@ -250,9 +280,53 @@ def test_a_restart_keeps_running_the_applied_version_when_the_newest_was_rejecte
 
     assert wait_until(replaced)
     new = sup.workers["a"]
-    assert wait_until(lambda: new.applied_version == 1 and new.pipeline is not None)
-    assert new.config.version == 2 and new.pipeline.camera_name == "Renamed"
-    assert new.config_error.startswith("v2 rejected: ")
+    assert wait_until(lambda: new.slots["restaurant_table"].applied_version == 1
+                      and new.slots["restaurant_table"].pipeline is not None)
+    assert new.config.use_cases[0].version == 2
+    assert new.slots["restaurant_table"].pipeline.camera_name == "Renamed"
+    assert new.slots["restaurant_table"].config_error.startswith("v2 rejected: ")
+    assert len([m for m in stream.sent if m["message"] == "event" and m["type"] == "config_rejected"]) == 1
+
+
+def test_multi_slot_restart_preserves_applied_versions_independently(make_sup, stream, monkeypatch):
+    from core.worker import CameraWorker
+
+    sup = make_sup(FakeApi(), stall_sec=0.3)
+    sup.reconcile([cfg(id="a", use_cases=[uc_cfg("restaurant_table", version=1), uc_cfg("cashier_presence", version=1)])])
+    old = sup.workers["a"]
+    assert wait_until(lambda: len(old.pipelines()) == 2 and old.state == "running")
+
+    bad = table_dict("T1")
+    bad["tables"][0]["polygon"] = [[0, 0], [1, 0]]
+    sup.reconcile([cfg(id="a", use_cases=[
+        uc_cfg("restaurant_table", version=2, settings=bad),
+        uc_cfg("cashier_presence", version=1),
+    ])])
+    assert old.slots["restaurant_table"].config_error.startswith("v2 rejected: ")
+    assert old.slots["cashier_presence"].config_error is None
+
+    # Force unexpected thread death on old worker to trigger watchdog restart
+    frame_done = CameraWorker._frame_done
+
+    def dying(self):
+        if self is old:
+            raise RuntimeError("boom")
+        frame_done(self)
+
+    monkeypatch.setattr(CameraWorker, "_frame_done", dying)
+    assert wait_until(lambda: old.state == "stopped")
+
+    def replaced():
+        sup.check_stalls()
+        return sup.workers["a"] is not old
+
+    assert wait_until(replaced)
+    new = sup.workers["a"]
+    assert wait_until(lambda: len(new.pipelines()) == 2
+                      and new.slots["restaurant_table"].applied_version == 1
+                      and new.slots["cashier_presence"].applied_version == 1)
+    assert new.slots["restaurant_table"].config_error.startswith("v2 rejected: ")
+    assert new.slots["cashier_presence"].config_error is None
     assert len([m for m in stream.sent if m["message"] == "event" and m["type"] == "config_rejected"]) == 1
 
 
@@ -279,7 +353,9 @@ def test_a_worker_whose_thread_died_is_restarted(make_sup, stream, monkeypatch):
 
     assert wait_until(replaced)
     new = sup.workers["a"]
-    assert new.restarts == 1 and wait_until(lambda: new.state == "running" and new.applied_version == 1)
+    assert new.restarts == 1 and wait_until(
+        lambda: new.state == "running" and new.slots["restaurant_table"].applied_version == 1
+    )
 
 
 def test_a_malformed_entry_leaves_its_camera_as_it_is(make_sup, streams):

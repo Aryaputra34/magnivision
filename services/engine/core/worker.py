@@ -1,29 +1,35 @@
 """
-One camera's worker: a thread that owns the camera's stream and pipeline and runs frames through it.
+One camera's worker: a thread that owns the camera's single stream and 0..N use-case pipeline slots, fanning out each
+decoded frame to every due slot according to its target FPS.
 
 Threads, and what each one owns:
-  * The worker thread (`cam-<id>`) owns `pipeline`, the stream in use and the detector the pipeline holds. It is the
-    only thread that calls the pipeline (run, apply_config, set_model, shutdown) or swaps the stream. Each pass of
-    its loop first applies every queued change, then takes one frame.
-  * `update()` and `stop()` run in the caller's thread (the supervisor's). update() parses settings (cheap) and never
-    waits for a model load or a stream connect: those run in helper threads.
-  * Loaders (`cam-<id>-load`) acquire a detector from the pool; stream starters (`cam-<id>-stream`) start a new stream.
-    Each hands its result to the worker thread through the queue. stop() doesn't wait for them: one that finishes
-    after the worker stopped releases its detector or stops its stream itself. A stream starter whose stream cannot
-    be started tries again (2 s, doubling to 30 s) until it starts, a newer stream change supersedes it or stop().
+  * The worker thread (`cam-<id>`) owns each slot's `pipeline` and `detector` and the camera's single stream. It is the
+    only thread that calls any pipeline (run, apply_config, set_model, shutdown) or swaps/updates the stream. Each pass
+    of its loop first applies every queued change, then takes one frame and fans it out as a read-only view.
+  * `start()`, `update()` and `stop()` run in the caller's thread (the supervisor's). They parse settings (cheap) and
+    never wait for a model load or a stream connect: those run in helper threads.
+  * Loaders (`cam-<id>-load`) acquire a detector from the shared ModelPool for a single slot; stream starters
+    (`cam-<id>-stream`) start a new stream. Each hands its result to the worker thread through the queue. `stop()` does
+    not wait for them: one that finishes after the worker stopped (or after its slot was removed) releases its detector
+    or stops its stream itself. A stream starter whose stream cannot be started tries again (2 s, doubling to 30 s)
+    until it starts, a newer stream change supersedes it, or stop().
 
-Retries: a version rejected because its model did not load is tried again when update() gets the same config again
-(the supervisor's resync, every 60 s), as the file may be there now; its config_rejected event is sent once. A version
-rejected for its settings is not: only a new version can fix it.
+Isolation & retries:
+  * An exception in one slot's pipeline is caught per slot: only that slot is marked `error` and backed off
+    (`ERROR_WAIT_S`), while sibling slots on the same camera keep running at their configured FPS.
+  * Adding, updating, or removing one use case creates/reconfigures/shuts down only that slot between two frames —
+    the stream does not reconnect (a `stream_fps` change updates the stream rate in-place via `set_target_fps`), and
+    sibling slots keep their state, trackers, open intervals, and counters.
+  * A slot version rejected because its model did not load is retried when `update()` receives the same config again
+    (the supervisor's periodic resync), while its `config_rejected` event is sent once per `(use_case, version)`.
 
-Generations: every settings change (version, use case, model) takes the next settings generation, every stream change
-the next stream generation. A helper queues its result only while its generation is still the newest, and the worker
-thread checks again before applying it. A stale result is released (detector) or stopped (stream), so a superseded
-model load is never run and never leaked. A detector the pipeline gave up is released after the swap.
+Generations: each slot has its own `settings_gen`, and the camera has one `stream_gen`. A helper queues its result only
+while its generation is still current (and its slot is not removed), and the worker thread checks again before applying.
+Stale results are released (detector) or stopped (stream), so superseded loads never run and never leak.
 
-`_lock` guards the queue, the generations, `_stopping`, `config` and the status fields other threads write. It is never
-held while a model loads, a stream starts or stops, or the pipeline runs. `_update_lock` serializes update() and
-start() calls; the worker thread and the helpers never take it.
+`_lock` guards the queue, generations, `_stopping`, `config`, `slots`, and status fields other threads read. It is
+never held while a model loads, a stream starts/stops, or a pipeline runs. `_update_lock` serializes `start()` and
+`update()` calls; the worker thread and helpers never take it.
 """
 
 import logging
@@ -35,7 +41,7 @@ from typing import Any, Callable
 import numpy as np
 
 from core.base_pipeline import BasePipeline, CameraInfo
-from core.camera_config import CameraConfig
+from core.camera_config import CameraConfig, UseCaseConfig
 from core.event_stream import EventStream
 from core.messages import event_message
 from core.model_pool import ModelPool
@@ -49,8 +55,9 @@ logger = logging.getLogger("CameraWorker")
 
 REASON_MAX = 500  # characters, for config_error and the config_rejected reason
 SAME_FRAME_WAIT_S = 0.01  # the stream has no new frame yet
-ERROR_WAIT_S = 1.0  # after a pipeline exception
-IDLE_WAIT_S = 0.5  # no pipeline or no stream yet; a queued change or stop() wakes the thread at once
+ERROR_WAIT_S = 1.0  # per-slot backoff after a pipeline exception
+IDLE_WAIT_S = 0.5  # no active pipeline or no stream yet; a queued change or stop() wakes the thread at once
+THROTTLE_JITTER_S = 0.005  # tolerance for timer jitter on throttled slots
 STREAM_RETRY_MIN_S, STREAM_RETRY_MAX_S = 2.0, 30.0  # a stream that cannot be started is tried again
 
 
@@ -63,19 +70,52 @@ class WorkerDeps:
     device: str
     boxes: Any = None
     stream_factory: Callable[..., Any] = StreamManager  # (source=, camera_id=, target_fps=) -> start/stop/get_frame
+    preview: bool = False  # True with --preview: render annotations on every frame
 
 
-class _Settings:
-    """A settings change: `config`, its parsed settings and, once loaded, the detector it brings."""
+class _PipelineSlot:
+    """Per-use-case runtime state inside one CameraWorker."""
 
-    __slots__ = ("gen", "config", "settings", "detector")
+    def __init__(self, config: UseCaseConfig, *, rejected: set[int] | None = None):
+        self.use_case = config.use_case
+        self.config = config
+        self.pipeline: BasePipeline | None = None
+        self.detector: Any = None  # worker thread: the handle the pipeline holds
+        self.installed_key: tuple | None = None  # (model_path, imgsz) of `detector`
+        self.state = "starting"  # starting | running | error | stopped
+        self.applied_config: UseCaseConfig | None = None
+        self.applied_version: int | None = None
+        self.config_error: str | None = None
+        self.error_version: int | None = None
+        self.rejected_versions: set[int] = set(rejected) if rejected else set()
+        self.load_failed: set[int] = set()
+        self.settings_gen = 0
+        self.settled_gen = 0
+        self.fps = 0.0
+        self.last_frame_at: float | None = None
+        self.next_run_at = 0.0  # monotonic timestamp when this slot is next due
+        self.failing = False
+        self.removed = False
 
-    def __init__(self, gen: int, config: CameraConfig, settings=None):
-        self.gen, self.config, self.settings, self.detector = gen, config, settings, None
+
+class _SlotSettings:
+    """A settings change for one slot: its target `UseCaseConfig`, parsed settings, and loaded detector."""
+
+    __slots__ = ("slot", "gen", "config", "settings", "detector")
+
+    def __init__(self, slot: _PipelineSlot, gen: int, config: UseCaseConfig, settings=None):
+        self.slot, self.gen, self.config, self.settings, self.detector = slot, gen, config, settings, None
 
     @property
     def key(self) -> tuple:
         return _model_key(self.config)
+
+
+class _SlotRemove:
+    __slots__ = ("slot",)
+
+    def __init__(self, slot: _PipelineSlot):
+        self.slot = slot
 
 
 class _Stream:
@@ -85,16 +125,24 @@ class _Stream:
         self.gen, self.stream = gen, stream
 
 
-_IDENTITY = object()  # name or nx_camera_id changed: the worker thread copies them from `config` to the pipeline
+class _StreamFps:
+    __slots__ = ("target_fps",)
+
+    def __init__(self, target_fps: int):
+        self.target_fps = target_fps
 
 
-def _model_key(config: CameraConfig) -> tuple:
+_IDENTITY = object()  # name or nx_camera_id changed: copy to every active slot's pipeline
+_STREAM_STOP = object()  # no active use cases remain: stop the stream
+
+
+def _model_key(config: UseCaseConfig) -> tuple:
     imgsz = tuple(config.imgsz) if isinstance(config.imgsz, (list, tuple)) else config.imgsz
     return config.model_path, imgsz
 
 
-def _settings_of(config: CameraConfig) -> tuple:
-    """The fields whose change needs a settings change (unlike the stream and identity fields)."""
+def _uc_settings_of(config: UseCaseConfig) -> tuple:
+    """The fields whose change requires applying settings or swapping the model (unlike `target_fps`)."""
     return config.use_case, config.version, config.settings, config.model_path, config.imgsz
 
 
@@ -103,42 +151,43 @@ def _clip(text: str) -> str:
 
 
 class CameraWorker:
-    def __init__(self, config: CameraConfig, deps: WorkerDeps, *, clock: Callable[[], float] = time.time):
+    def __init__(
+        self,
+        config: CameraConfig,
+        deps: WorkerDeps,
+        *,
+        clock: Callable[[], float] = time.time,
+        monotonic: Callable[[], float] = time.monotonic,
+        rejected: dict[str, set[int]] | None = None,
+    ):
         self.id = config.id
         self.config = config  # the newest config given to start() or update()
-        self.pipeline: BasePipeline | None = None
-        # starting | running | error | stopped. `reconnecting` is not set here: the status publisher derives it
-        # from last_frame_at while the worker is running.
+        self.slots: dict[str, _PipelineSlot] = {}
+        # starting | running | error | stopped. `reconnecting` is derived by StatusPublisher from last_frame_at.
         self.state = "starting"
-        self.applied_version: int | None = None
-        self.applied_config: CameraConfig | None = None  # the config whose settings the pipeline runs
-        self.config_error: str | None = None
-        self.rejected_versions: set[int] = set()  # versions already reported with a config_rejected event
-        self._load_failed: set[int] = set()  # rejected versions whose model did not load: update() retries them
         self.restarts = 0  # set by the supervisor's watchdog
         self.started_at = clock()  # set again by start(): the worker's start (the status expiry anchor)
         self.stream_started_at: float | None = None  # when the stream of the first pipeline was requested
-        self.last_frame_at: float | None = None  # when the last frame was processed
-        # worker thread: the last time it was not behind its stream (a stream swapped in, or no new frame to take
-        # while the last one was processed), and whether its last pipeline call raised. For stalled().
+        self.last_frame_at: float | None = None  # when at least one slot last processed a frame
+        # worker thread: the last time it was not behind its stream, and whether all ran slots are failing.
         self._idle_at: float | None = None
         self._failing = False
         self.fps = 0.0
-        self.latest_raw: np.ndarray | None = None  # the last frame taken from the stream, before the pipeline
+        self.latest_raw: np.ndarray | None = None  # the last frame taken from the stream, before pipelines
 
-        self._deps, self._clock = deps, clock
+        self._deps = deps
+        self._clock = clock
+        self._monotonic = monotonic
+        self._initial_rejected: dict[str, set[int]] = {
+            uc: set(versions) for uc, versions in (rejected or {}).items()
+        }
         self._lock = threading.Lock()
         self._update_lock = threading.Lock()
         self._wake = threading.Event()
         self._queue: list = []
-        self._settings_gen = 0
-        self._settled_gen = 0  # the newest settings generation that was applied or rejected
         self._stream_gen = 0
-        self._stream_wanted = False  # the pipeline exists, so a stream was requested
-        self._installed_key: tuple | None = None  # the model key of the detector the pipeline holds
-        self._error_version: int | None = None  # the version config_error is about
+        self._stream_wanted = False  # at least one slot pipeline exists, so a stream was requested
         self._stream = None  # worker thread
-        self._detector = None  # worker thread: the handle the pipeline holds
         self._stopping = False
         self._stop_requested = False
         self._stop_event = threading.Event()  # set by stop() and at cleanup: ends the helpers' retry waits
@@ -147,20 +196,52 @@ class CameraWorker:
         self._thread: threading.Thread | None = None
         self._cleaned_up = False
 
+    # --- read helpers (any thread) ---------------------------------------------------------------------------
+
+    def pipelines(self) -> dict[str, BasePipeline]:
+        """Thread-safe snapshot of active pipelines keyed by use_case."""
+        with self._lock:
+            return {
+                uc: slot.pipeline
+                for uc, slot in self.slots.items()
+                if not slot.removed and slot.pipeline is not None
+            }
+
+    def slots_snapshot(self) -> dict[str, _PipelineSlot]:
+        """Thread-safe shallow copy of active slots keyed by use_case (for StatusPublisher)."""
+        with self._lock:
+            return {uc: slot for uc, slot in self.slots.items() if not slot.removed}
+
+    def rejected_versions_by_slot(self) -> dict[str, set[int]]:
+        """Per-use-case rejected versions already reported with a config_rejected event."""
+        with self._lock:
+            return {
+                uc: set(slot.rejected_versions)
+                for uc, slot in self.slots.items()
+                if not slot.removed and slot.rejected_versions
+            }
+
     # --- caller's thread -------------------------------------------------------------------------------------
 
     def start(self) -> None:
-        with self._update_lock, self._lock:
-            if self._thread is not None or self._stopping:
-                return
-            self.started_at = self._clock()
-            self._settings_gen += 1
-            first = _Settings(self._settings_gen, self.config)
-            thread = threading.Thread(target=self._run, args=(first,), name=f"cam-{self.id}", daemon=True)
-            thread.start()  # recorded once started, under the lock: stop() only ever joins a started thread
-            self._thread = thread
-        logger.info("[%s] Camera worker started: %s v%d, stream %s at %d fps", self.id, first.config.use_case,
-                    first.config.version, mask_url(first.config.source_url), first.config.target_fps)
+        initial_slots: list[tuple[_PipelineSlot, UseCaseConfig]] = []
+        with self._update_lock:
+            with self._lock:
+                if self._thread is not None or self._stopping:
+                    return
+                self.started_at = self._clock()
+                for uc_cfg in self.config.use_cases:
+                    slot = _PipelineSlot(uc_cfg, rejected=self._initial_rejected.get(uc_cfg.use_case))
+                    self.slots[uc_cfg.use_case] = slot
+                    initial_slots.append((slot, uc_cfg))
+                thread = threading.Thread(target=self._run, name=f"cam-{self.id}", daemon=True)
+                thread.start()  # recorded once started, under the lock: stop() only ever joins a started thread
+                self._thread = thread
+            for slot, uc_cfg in initial_slots:
+                self._request_slot_settings(slot, uc_cfg)
+        summary = ", ".join(f"{u.use_case} v{u.version}@{u.target_fps}fps" for u in self.config.use_cases) or "none"
+        logger.info("[%s] Camera worker started: [%s], stream %s at %d fps", self.id, summary,
+                    mask_url(self.config.source_url), self.config.effective_stream_fps)
 
     def update(self, config: CameraConfig) -> None:
         """Takes a new config for this camera. Returns at once: model loads and stream starts run in helper threads,
@@ -168,33 +249,106 @@ class CameraWorker:
         if config.id != self.id:
             raise ValueError(f"camera {config.id} given to the worker of camera {self.id}")
         with self._update_lock:
-            if self._retry_load(config):
-                logger.info("[%s] Loading the model of v%d again", self.id, config.version)
-                self._request_settings(config)
-                return
-            stream_gen = None
+            stream_start = None
+            to_request: list[tuple[_PipelineSlot, UseCaseConfig]] = []
             with self._lock:
-                if self._stopping or config == self.config:
+                if self._stopping:
                     return
-                old, self.config = self.config, config
-                if (config.source_url, config.target_fps) != (old.source_url, old.target_fps) and self._stream_wanted:
-                    self._stream_gen += 1
-                    stream_gen = self._stream_gen
-                if (config.name, config.nx_camera_id) != (old.name, old.nx_camera_id):
-                    self._queue.append(_IDENTITY)
-                    self._wake.set()
-            if stream_gen is not None:
-                logger.info("[%s] Stream changed: %s at %d fps", self.id, mask_url(config.source_url),
-                            config.target_fps)
-                self._spawn("stream", self._start_stream, stream_gen, config.source_url, config.target_fps)
-            if _settings_of(config) != _settings_of(old):
-                self._request_settings(config)
+                old = self.config
+                old_ucs = {u.use_case: u for u in old.use_cases}
+                new_ucs = {u.use_case: u for u in config.use_cases}
+
+                # Check if config is identical; if so, only retry slots whose model previously failed to load
+                if config == old:
+                    for uc_id, uc_cfg in new_ucs.items():
+                        slot = self.slots.get(uc_id)
+                        if (slot is not None and not slot.removed and uc_cfg.version in slot.load_failed
+                                and slot.settled_gen == slot.settings_gen):
+                            slot.load_failed.discard(uc_cfg.version)
+                            to_request.append((slot, uc_cfg))
+                    retry_only = True
+                else:
+                    retry_only = False
+                    self.config = config
+                    wake = False
+
+                    # 1. Removed use cases: pop from `slots` now and shut down on worker thread
+                    for uc_id in old_ucs.keys() - new_ucs.keys():
+                        slot = self.slots.pop(uc_id, None)
+                        if slot is not None:
+                            slot.removed = True
+                            slot.settings_gen += 1  # invalidates any in-flight loader for this slot
+                            self._queue.append(_SlotRemove(slot))
+                            wake = True
+
+                    # 2. Added use cases: create new slot and request settings/model
+                    for uc_id in new_ucs.keys() - old_ucs.keys():
+                        uc_cfg = new_ucs[uc_id]
+                        slot = _PipelineSlot(uc_cfg)
+                        self.slots[uc_id] = slot
+                        to_request.append((slot, uc_cfg))
+
+                    # 3. Retained use cases: update target_fps, retry failed loads, or request new settings/model
+                    for uc_id in old_ucs.keys() & new_ucs.keys():
+                        old_uc, new_uc = old_ucs[uc_id], new_ucs[uc_id]
+                        slot = self.slots.get(uc_id)
+                        if slot is None:
+                            slot = _PipelineSlot(new_uc)
+                            self.slots[uc_id] = slot
+                            to_request.append((slot, new_uc))
+                            continue
+                        if new_uc == old_uc:
+                            if new_uc.version in slot.load_failed and slot.settled_gen == slot.settings_gen:
+                                slot.load_failed.discard(new_uc.version)
+                                to_request.append((slot, new_uc))
+                            continue
+                        slot.config = new_uc
+                        if new_uc.target_fps != old_uc.target_fps:
+                            slot.next_run_at = 0.0  # apply new throttle pace immediately on next frame
+                        if _uc_settings_of(new_uc) != _uc_settings_of(old_uc):
+                            to_request.append((slot, new_uc))
+
+                    # 4. Identity change (name / nxCameraId)
+                    if (config.name, config.nx_camera_id) != (old.name, old.nx_camera_id):
+                        self._queue.append(_IDENTITY)
+                        wake = True
+
+                    # 5. Stream changes: empty use_cases stops stream; source_url reconnects; stream_fps updates in-place
+                    if not config.use_cases:
+                        if self._stream_wanted:
+                            self._stream_wanted = False
+                            self._stream_gen += 1
+                            self._queue.append(_STREAM_STOP)
+                            wake = True
+                    elif self._stream_wanted:
+                        new_fps = config.effective_stream_fps
+                        old_fps = old.effective_stream_fps
+                        if config.source_url != old.source_url:
+                            self._stream_gen += 1
+                            stream_start = (self._stream_gen, config.source_url, new_fps)
+                        elif new_fps != old_fps:
+                            self._queue.append(_StreamFps(new_fps))
+                            wake = True
+
+                    self._refresh_camera_state_locked()
+                    if wake:
+                        self._wake.set()
+
+            if retry_only:
+                for slot, uc_cfg in to_request:
+                    logger.info("[%s/%s] Loading the model of v%d again", self.id, uc_cfg.use_case, uc_cfg.version)
+                    self._request_slot_settings(slot, uc_cfg)
+                return
+
+            if stream_start is not None:
+                logger.info("[%s] Stream changed: %s at %d fps", self.id, mask_url(stream_start[1]), stream_start[2])
+                self._spawn("stream", self._start_stream, *stream_start)
+            for slot, uc_cfg in to_request:
+                self._request_slot_settings(slot, uc_cfg)
 
     def stop(self, end_reason: str = "config_change", timeout: float = 10.0) -> None:
-        """Ends the worker thread, which then shuts the pipeline down with `end_reason`, stops the stream and releases
-        the detector. Waits up to `timeout` s for the worker thread; it is only slow while the thread is inside a
-        model load (the first one) or a pipeline call. Helpers are not waited for: one that finishes later releases
-        or stops what it brought."""
+        """Ends the worker thread, which then shuts every slot pipeline down with `end_reason`, stops the stream and
+        releases all detectors. Waits up to `timeout` s for the worker thread; helpers are not waited for."""
         with self._lock:
             if not self._stopping:
                 self._stopping = self._stop_requested = True
@@ -212,11 +366,8 @@ class CameraWorker:
 
     def stalled(self, now: float, after: float = 30.0) -> bool:
         """True when the stream delivered a frame within `after` s and the worker has been behind its stream for more
-        than `after` s: no frame processed, no wait for a new frame with the last one processed (so a pipeline call
-        that hangs, or one that raises on every frame), and the stream in use is older than that (the first one is
-        requested after the first model load; a swapped-in one gets a full `after` s). A stream that delivers again
-        after an outage is no stall: the worker was waiting for it. `now` is on the clock of the stream's timestamps
-        (epoch)."""
+        than `after` s: no slot processed a frame, no wait for a new frame with the last one processed (so a pipeline
+        call that hangs, or all active slots raising on every frame), and the stream in use is older than `after`."""
         stream, stream_started_at = self._stream, self.stream_started_at
         if stream is None or self._stopping or stream_started_at is None:
             return False
@@ -230,78 +381,92 @@ class CameraWorker:
         return frame is not None and now - timestamp_ms / 1000.0 <= after
 
     def died(self, now: float, after: float = 30.0) -> bool:
-        """True when the worker thread ended more than `after` s ago without a stop() (an unexpected error). The
-        supervisor's watchdog then starts a new worker for the camera."""
+        """True when the worker thread ended more than `after` s ago without a stop() (an unexpected error)."""
         died_at = self._died_at
         return died_at is not None and now - died_at > after
 
     def restart_config(self) -> CameraConfig:
-        """The config a watchdog restart starts from: the newest one or, when the newest version was rejected, the
-        applied version with the newest stream and identity fields (the new worker is then given the newest
-        config, which it rejects again)."""
+        """The config a watchdog restart starts from: the newest camera config, with any slot whose newest version was
+        rejected rolled back to its last applied version (the supervisor then calls update(worker.config) so rejected
+        slots are re-rejected without losing running sibling slots)."""
         with self._lock:
-            latest, applied = self.config, self.applied_config
-            rejected = latest.version in self.rejected_versions
-        if applied is None or not rejected or _settings_of(applied) == _settings_of(latest):
-            return latest
-        return replace(latest, use_case=applied.use_case, version=applied.version, settings=applied.settings,
-                       model_path=applied.model_path, imgsz=applied.imgsz)
+            latest = self.config
+            slot_info = {
+                uc: (slot.applied_config, set(slot.rejected_versions))
+                for uc, slot in self.slots.items()
+                if not slot.removed
+            }
+        rebuilt: list[UseCaseConfig] = []
+        changed = False
+        for uc_cfg in latest.use_cases:
+            applied, rejected = slot_info.get(uc_cfg.use_case, (None, set()))
+            if (applied is not None and uc_cfg.version in rejected
+                    and _uc_settings_of(applied) != _uc_settings_of(uc_cfg)):
+                rebuilt.append(replace(
+                    uc_cfg,
+                    version=applied.version,
+                    schema_version=applied.schema_version,
+                    settings=applied.settings,
+                    model_path=applied.model_path,
+                    imgsz=applied.imgsz,
+                ))
+                changed = True
+            else:
+                rebuilt.append(uc_cfg)
+        return replace(latest, use_cases=tuple(rebuilt)) if changed else latest
 
-    def _retry_load(self, config: CameraConfig) -> bool:
-        """Under _update_lock. True when `config` is the newest config again, its version was rejected because its
-        model did not load, and nothing is in flight: the caller requests it again."""
-        with self._lock:
-            retry = (not self._stopping and config == self.config and config.version in self._load_failed
-                     and self._settled_gen == self._settings_gen)
-            if retry:
-                self._load_failed.discard(config.version)
-        return retry
-
-    def _request_settings(self, config: CameraConfig) -> None:
+    def _request_slot_settings(self, slot: _PipelineSlot, uc_cfg: UseCaseConfig) -> None:
         """Caller's thread, under _update_lock. An invalid version is rejected at once and supersedes nothing."""
         try:
-            settings = parse_settings(config.use_case, config.settings, strict=True)
+            settings = parse_settings(uc_cfg.use_case, uc_cfg.settings, strict=True)
         except SettingsError as e:
-            self._reject(config, str(e))
+            self._reject_slot(slot, uc_cfg, str(e))
             return
         with self._lock:
-            self._settings_gen += 1
-            change = _Settings(self._settings_gen, config, settings)
+            if self._stopping or slot.removed:
+                return
+            slot.settings_gen += 1
+            change = _SlotSettings(slot, slot.settings_gen, uc_cfg, settings)
             ready = not self._needs_detector(change)
             if ready:
                 self._queue.append(change)
                 self._wake.set()
         if not ready:
-            self._spawn("load", self._prepare, change)
+            self._spawn("load", self._prepare_slot, change)
 
-    # --- helper threads (and the worker thread for the first config) ------------------------------------------
+    # --- helper threads --------------------------------------------------------------------------------------
 
-    def _prepare(self, change: _Settings) -> None:
-        """Parses (if not done yet) and acquires the detector, then queues the change; or rejects its version."""
-        config = change.config
+    def _prepare_slot(self, change: _SlotSettings) -> None:
+        """Parses (if not done yet) and acquires the detector for one slot, then queues the change or rejects it."""
+        uc_cfg = change.config
         if change.settings is None:
             try:
-                change.settings = parse_settings(config.use_case, config.settings, strict=True)
+                change.settings = parse_settings(uc_cfg.use_case, uc_cfg.settings, strict=True)
             except SettingsError as e:
-                self._reject(config, str(e), gen=change.gen)
+                self._reject_slot(change.slot, uc_cfg, str(e), gen=change.gen)
                 return
-        if not self._is_current(change):
-            return  # superseded before its load started
+        if not self._is_slot_current(change):
+            return  # superseded or slot removed before its load started
         try:
-            change.detector = self._deps.pool.acquire(config.model_path, config.imgsz)
+            change.detector = self._deps.pool.acquire(uc_cfg.model_path, uc_cfg.imgsz)
         except Exception as e:
-            pointer = "/model_id" if "model_id" in config.settings else "/model_name"
-            self._reject(config, f"{pointer}: could not load model {config.model_path}: {type(e).__name__}: {e}",
-                         gen=change.gen, load_error=True)
+            pointer = "/model_id" if "model_id" in uc_cfg.settings else "/model_name"
+            self._reject_slot(
+                change.slot,
+                uc_cfg,
+                f"{pointer}: could not load model {uc_cfg.model_path}: {type(e).__name__}: {e}",
+                gen=change.gen,
+                load_error=True,
+            )
             return
         with self._lock:
-            queued = self._is_current_locked(change)
+            queued = self._is_slot_current_locked(change)
             if queued:
                 self._queue.append(change)
         if queued:
             self._wake.set()
         else:
-            self._release(change.detector)  # a newer change was requested meanwhile, or the worker stopped
+            self._release(change.detector)  # superseded, slot removed, or worker stopped
 
     def _start_stream(self, gen: int, source: str, target_fps: int) -> None:
         delay = STREAM_RETRY_MIN_S
@@ -345,50 +510,74 @@ class CameraWorker:
         except Exception:
             logger.exception("[%s] Camera worker helper failed", self.id)
 
-    def _reject(self, config: CameraConfig, reason: str, gen: int | None = None, *, load_error: bool = False) -> None:
-        """Records a rejected version (config_error, one config_rejected event per version). A change superseded
-        meanwhile (`gen` no longer the newest) is not reported: it would not have run anyway. `gen` is None for
-        settings update() could not parse: they took no generation, so a valid change in flight still lands.
-        `load_error`: the model did not load, so update() tries the version again (see _retry_load)."""
+    def _reject_slot(
+        self,
+        slot: _PipelineSlot,
+        uc_cfg: UseCaseConfig,
+        reason: str,
+        gen: int | None = None,
+        *,
+        load_error: bool = False,
+    ) -> None:
+        """Records a rejected version for one slot (slot.config_error and one config_rejected event per version)."""
         reason = _clip(reason)
         with self._lock:
-            superseded = self._stopping or (gen is not None and gen != self._settings_gen)
+            superseded = self._stopping or slot.removed or (gen is not None and gen != slot.settings_gen)
             if not superseded:
-                self.config_error = _clip(f"v{config.version} rejected: {reason}")
-                self._error_version = config.version
-                first = config.version not in self.rejected_versions
-                self.rejected_versions.add(config.version)
+                slot.config_error = _clip(f"v{uc_cfg.version} rejected: {reason}")
+                slot.error_version = uc_cfg.version
+                first = uc_cfg.version not in slot.rejected_versions
+                slot.rejected_versions.add(uc_cfg.version)
                 if load_error:
-                    self._load_failed.add(config.version)
+                    slot.load_failed.add(uc_cfg.version)
                 if gen is not None:
-                    self._settled_gen = gen
-                if self.pipeline is None and self._settled_gen == self._settings_gen:  # nothing valid in flight
-                    self.state = "error"
+                    slot.settled_gen = max(slot.settled_gen, gen)
+                if slot.pipeline is None and slot.settled_gen == slot.settings_gen:
+                    slot.state = "error"
+                self._refresh_camera_state_locked()
         if superseded:
-            logger.info("[%s] v%d was superseded before it could run (%s)", self.id, config.version, reason)
+            logger.info("[%s/%s] v%d was superseded before it could run (%s)", self.id, uc_cfg.use_case,
+                        uc_cfg.version, reason)
             return
-        logger.warning("[%s] Config v%d rejected: %s", self.id, config.version, reason)
+        logger.warning("[%s/%s] Config v%d rejected: %s", self.id, uc_cfg.use_case, uc_cfg.version, reason)
         if first and self._deps.events is not None:
+            event_reason = _clip(f"[{uc_cfg.use_case}] {reason}")
             self._deps.events.send(event_message(
-                self.id, "system", "config_rejected", {"version": config.version, "reason": reason}, "warning"))
+                self.id, "system", "config_rejected", {"version": uc_cfg.version, "reason": event_reason}, "warning"))
 
-    def _is_current(self, change: _Settings) -> bool:
+    def _is_slot_current(self, change: _SlotSettings) -> bool:
         with self._lock:
-            return self._is_current_locked(change)
+            return self._is_slot_current_locked(change)
 
-    def _is_current_locked(self, change: _Settings) -> bool:
-        return not self._stopping and change.gen == self._settings_gen
+    def _is_slot_current_locked(self, change: _SlotSettings) -> bool:
+        return not self._stopping and not change.slot.removed and change.gen == change.slot.settings_gen
 
-    def _needs_detector(self, change: _Settings) -> bool:
-        """A change needs its own detector for a new pipeline or a new model. Under _lock, or in the worker thread."""
-        return (self.pipeline is None or change.config.use_case != self.pipeline.use_case
-                or change.key != self._installed_key)
+    def _needs_detector(self, change: _SlotSettings) -> bool:
+        """A slot change needs a detector when building its first pipeline or switching models. Under _lock or worker."""
+        slot = change.slot
+        return slot.pipeline is None or change.key != slot.installed_key
 
-    # --- worker thread -----------------------------------------------------------------------------------------
+    def _refresh_camera_state_locked(self) -> None:
+        """Under _lock. Derives camera-level state from active slots."""
+        if self._stopping:
+            return
+        active = [s for s in self.slots.values() if not s.removed]
+        if not active:
+            self.state = "starting"
+            return
+        if any(s.state == "running" for s in active):
+            self.state = "running"
+            return
+        if all(s.state == "error" and (s.failing or (s.pipeline is None and s.settled_gen == s.settings_gen))
+               for s in active):
+            self.state = "error"
+            return
+        self.state = "starting"
 
-    def _run(self, first: _Settings) -> None:
+    # --- worker thread ---------------------------------------------------------------------------------------
+
+    def _run(self) -> None:
         try:
-            self._prepare(first)
             self._loop()
         except Exception:
             logger.exception("[%s] Camera worker failed", self.id)
@@ -400,10 +589,13 @@ class CameraWorker:
         while not self._stopping:
             self._wake.clear()
             self._apply_queued()
-            stream, pipeline = self._stream, self.pipeline
             if self._stopping:
                 break
-            if stream is None or pipeline is None:
+            stream = self._stream
+            with self._lock:
+                runnable = [s for s in self.slots.values() if not s.removed and s.pipeline is not None]
+                effective_stream_fps = self.config.effective_stream_fps
+            if stream is None or not runnable:
                 self._wake.wait(IDLE_WAIT_S)
                 continue
             try:
@@ -421,16 +613,64 @@ class CameraWorker:
                 continue
             last_stream, last_ts = stream, timestamp_ms
             self.latest_raw = frame
-            try:
-                pipeline.run(frame, timestamp_ms)
-            except Exception:
-                # One camera's failure must not stop the others
+            ro_frame = frame.view()
+            ro_frame.setflags(write=False)
+
+            mono_now = self._monotonic()
+            ran_any = False
+            succeeded_any = False
+            failed_any = False
+
+            for slot in runnable:
+                if self._stopping or slot.removed or slot.pipeline is None:
+                    continue
+                target_fps = slot.config.target_fps
+                if slot.failing:
+                    due = mono_now >= slot.next_run_at
+                elif target_fps >= effective_stream_fps:
+                    due = True  # fastest slot runs every decoded frame (avoids beat-frequency FPS drop)
+                else:
+                    due = slot.next_run_at == 0.0 or (mono_now + THROTTLE_JITTER_S) >= slot.next_run_at
+                if not due:
+                    continue
+                ran_any = True
+                try:
+                    slot.pipeline.run(ro_frame, timestamp_ms)
+                except Exception:
+                    # Isolate failure to this slot only; sibling slots keep running at their normal FPS
+                    failed_any = True
+                    slot.failing = True
+                    slot.next_run_at = mono_now + ERROR_WAIT_S
+                    with self._lock:
+                        slot.state = "error"
+                        self._refresh_camera_state_locked()
+                    logger.exception("[%s/%s] Pipeline error, skipping frame", self.id, slot.use_case)
+                    continue
+                succeeded_any = True
+                slot.failing = False
+                slot.next_run_at = mono_now + (1.0 / target_fps)
+                self._slot_frame_done(slot)
+
+            if succeeded_any:
+                self._failing = False
+                self._frame_done()
+            elif failed_any:
                 self._failing = True
-                logger.exception("[%s] Pipeline error, skipping frame", self.id)
-                self._wake.wait(ERROR_WAIT_S)
-                continue
-            self._failing = False
-            self._frame_done()
+            elif not ran_any and not self._failing:
+                self._idle_at = self._clock()
+
+    def _slot_frame_done(self, slot: _PipelineSlot) -> None:
+        now = self._clock()
+        if slot.last_frame_at is not None:
+            dt = now - slot.last_frame_at
+            if 0 < dt < 10:
+                slot.fps = 1 / dt if not slot.fps else 0.9 * slot.fps + 0.1 / dt
+        slot.last_frame_at = now
+        if slot.state != "running":
+            with self._lock:
+                if not slot.removed:
+                    slot.state = "running"
+                    self._refresh_camera_state_locked()
 
     def _frame_done(self) -> None:
         now = self._clock()
@@ -441,8 +681,7 @@ class CameraWorker:
         self.last_frame_at = now
         if self.state != "running":
             with self._lock:
-                if self.state == "starting":
-                    self.state = "running"
+                self._refresh_camera_state_locked()
 
     def _apply_queued(self) -> None:
         with self._lock:
@@ -451,116 +690,192 @@ class CameraWorker:
             try:
                 if change is _IDENTITY:
                     self._apply_identity()
+                elif change is _STREAM_STOP:
+                    self._apply_stream_stop()
                 elif isinstance(change, _Stream):
                     self._apply_stream(change)
-                else:
-                    self._apply_settings(change)
+                elif isinstance(change, _StreamFps):
+                    self._apply_stream_fps(change)
+                elif isinstance(change, _SlotRemove):
+                    self._apply_slot_remove(change)
+                elif isinstance(change, _SlotSettings):
+                    self._apply_slot_settings(change)
             except Exception:
                 logger.exception("[%s] Could not apply a config change", self.id)
 
     def _apply_identity(self) -> None:
-        if self.pipeline is None:
-            return  # a new pipeline takes them from `config`
         with self._lock:
             name, nx_camera_id = self.config.name, self.config.nx_camera_id
-        self.pipeline.camera_name, self.pipeline.nx_camera_id = name, nx_camera_id
+            pipelines = [s.pipeline for s in self.slots.values() if not s.removed and s.pipeline is not None]
+        for pipeline in pipelines:
+            pipeline.camera_name, pipeline.nx_camera_id = name, nx_camera_id
 
     def _apply_stream(self, change: _Stream) -> None:
         with self._lock:
             current = not self._stopping and change.gen == self._stream_gen
+            latest_fps = self.config.effective_stream_fps
         if not current:
             self._stop_stream(change.stream)
             return
+        if getattr(change.stream, "target_fps", None) != latest_fps and hasattr(change.stream, "set_target_fps"):
+            change.stream.set_target_fps(latest_fps)
         old, self._stream = self._stream, change.stream
         # the stall check starts over with this stream: an outage of the old one is not this one's stall
         self._idle_at, self._failing = self._clock(), False
         if old is not None:
             self._stop_stream(old)
 
-    def _apply_settings(self, change: _Settings) -> None:
-        if not self._is_current(change):
+    def _apply_stream_fps(self, change: _StreamFps) -> None:
+        stream = self._stream
+        if stream is None:
+            return
+        if hasattr(stream, "set_target_fps"):
+            stream.set_target_fps(change.target_fps)
+            logger.info("[%s] Stream target FPS updated in-place to %d fps", self.id, change.target_fps)
+            return
+        # Fallback for custom stream implementations without set_target_fps
+        with self._lock:
+            if self._stopping or not self._stream_wanted:
+                return
+            self._stream_gen += 1
+            start = (self._stream_gen, self.config.source_url, change.target_fps)
+        self._spawn("stream", self._start_stream, *start)
+
+    def _apply_stream_stop(self) -> None:
+        old, self._stream = self._stream, None
+        self.stream_started_at = None
+        self._idle_at = None
+        self._failing = False
+        if old is not None:
+            self._stop_stream(old)
+
+    def _apply_slot_remove(self, change: _SlotRemove) -> None:
+        slot = change.slot
+        pipeline, detector = slot.pipeline, slot.detector
+        slot.pipeline = slot.detector = None
+        if pipeline is not None:
+            self._shutdown_pipeline(pipeline, "config_change")
+        self._release(detector)
+        with self._lock:
+            slot.state = "stopped"
+            has_any_pipeline = any(not s.removed and s.pipeline is not None for s in self.slots.values())
+            no_slots = not any(not s.removed for s in self.slots.values())
+            if no_slots and self._stream_wanted:
+                self._stream_wanted = False
+                self._stream_gen += 1
+            self._refresh_camera_state_locked()
+        if no_slots and not has_any_pipeline:
+            self._apply_stream_stop()
+        logger.info("[%s/%s] Slot removed", self.id, slot.use_case)
+
+    def _apply_slot_settings(self, change: _SlotSettings) -> None:
+        if not self._is_slot_current(change):
             self._release(change.detector)
             return
         if change.detector is None and self._needs_detector(change):
-            # update() decided before an earlier change swapped the pipeline or its model: load first; the
-            # change comes back with its detector
-            self._spawn("load", self._prepare, change)
+            self._spawn("load", self._prepare_slot, change)
             return
-        if self.pipeline is None or change.config.use_case != self.pipeline.use_case:
-            self._rebuild(change)
+        if change.slot.pipeline is None:
+            self._build_slot(change)
         else:
-            self._reconfigure(change)
+            self._reconfigure_slot(change)
 
-    def _rebuild(self, change: _Settings) -> None:
-        """A first pipeline, or a new one for a new use case. The old pipeline closes with config_change."""
-        config, detector = change.config, change.detector
+    def _build_slot(self, change: _SlotSettings) -> None:
+        """Builds a slot's pipeline and starts the camera's single stream if not started yet."""
+        slot, uc_cfg, detector = change.slot, change.config, change.detector
         with self._lock:
             camera = CameraInfo(self.id, self.config.name, self.config.nx_camera_id)
         try:
-            pipeline = create_pipeline(camera, config.use_case, change.settings, detector, device=self._deps.device,
-                                       nx_client=self._deps.nx_client, config_version=config.version)
+            pipeline = create_pipeline(
+                camera,
+                uc_cfg.use_case,
+                change.settings,
+                detector,
+                device=self._deps.device,
+                nx_client=self._deps.nx_client,
+                config_version=uc_cfg.version,
+            )
             pipeline.events = self._deps.events
             pipeline.snapshots = self._deps.snapshots
             pipeline.boxes = self._deps.boxes
+            pipeline.draw_annotations = self._deps.preview
         except Exception as e:
-            logger.exception("[%s] The %s pipeline failed to start", self.id, config.use_case)
+            logger.exception("[%s/%s] The pipeline failed to start", self.id, uc_cfg.use_case)
             self._release(detector)
-            self._reject(config, f"(document): the {config.use_case} pipeline failed to start: {type(e).__name__}: {e}",
-                         gen=change.gen)
+            self._reject_slot(
+                slot,
+                uc_cfg,
+                f"(document): the {uc_cfg.use_case} pipeline failed to start: {type(e).__name__}: {e}",
+                gen=change.gen,
+            )
             return
-        old, old_detector = self.pipeline, self._detector
-        if old is not None:
-            self._shutdown_pipeline(old, "config_change")
         start = None
         with self._lock:
-            self.pipeline, self._detector = pipeline, detector
-            self._applied(change)
-            if self.state == "error":
-                self.state = "starting"
-            if not self._stream_wanted:
-                self._stream_wanted = True
-                self._stream_gen += 1
-                self.stream_started_at = self._clock()  # the stall check counts from here, past the first model load
-                start = (self._stream_gen, self.config.source_url, self.config.target_fps)
-        self._release(old_detector)
+            if self._stopping or slot.removed or change.gen != slot.settings_gen:
+                obsolete = True
+            else:
+                obsolete = False
+                slot.pipeline, slot.detector = pipeline, detector
+                self._slot_applied_locked(change)
+                if slot.state == "error":
+                    slot.state = "starting"
+                if not self._stream_wanted:
+                    self._stream_wanted = True
+                    self._stream_gen += 1
+                    self.stream_started_at = self._clock()  # stall check counts from here, past the first model load
+                    start = (self._stream_gen, self.config.source_url, self.config.effective_stream_fps)
+                self._refresh_camera_state_locked()
+        if obsolete:
+            self._shutdown_pipeline(pipeline, "config_change")
+            self._release(detector)
+            return
         if start is not None:
             self._spawn("stream", self._start_stream, *start)
-        logger.info("[%s] Running %s v%d on model %s", self.id, config.use_case, config.version, config.model_path)
+        logger.info("[%s/%s] Running v%d at %d fps on model %s", self.id, uc_cfg.use_case, uc_cfg.version,
+                    uc_cfg.target_fps, uc_cfg.model_path)
 
-    def _reconfigure(self, change: _Settings) -> None:
-        """New settings (and maybe a new detector) for the same pipeline, between two frames."""
-        pipeline, config = self.pipeline, change.config
+    def _reconfigure_slot(self, change: _SlotSettings) -> None:
+        """Applies new settings (and optional model hot-swap) to an existing slot pipeline between two frames."""
+        slot, uc_cfg = change.slot, change.config
+        pipeline = slot.pipeline
         old_settings, old_version = pipeline.settings, pipeline.config_version
         try:
-            pipeline.apply_config(change.settings, config.version)
+            pipeline.apply_config(change.settings, uc_cfg.version)
         except Exception as e:
-            logger.exception("[%s] Applying v%d failed; going back to v%s", self.id, config.version, old_version)
+            logger.exception("[%s/%s] Applying v%d failed; going back to v%s", self.id, uc_cfg.use_case,
+                             uc_cfg.version, old_version)
             try:
                 pipeline.apply_config(old_settings, old_version)
             except Exception:
-                logger.exception("[%s] Going back to v%s failed", self.id, old_version)
+                logger.exception("[%s/%s] Going back to v%s failed", self.id, uc_cfg.use_case, old_version)
             self._release(change.detector)
-            self._reject(config, f"(document): the settings could not be applied: {type(e).__name__}: {e}",
-                         gen=change.gen)
+            self._reject_slot(
+                slot,
+                uc_cfg,
+                f"(document): the settings could not be applied: {type(e).__name__}: {e}",
+                gen=change.gen,
+            )
             return
         previous = None
         if change.detector is not None:
             previous = pipeline.set_model(change.detector)
         with self._lock:
             if change.detector is not None:
-                self._detector = change.detector
-            self._applied(change)
+                slot.detector = change.detector
+            self._slot_applied_locked(change)
+            self._refresh_camera_state_locked()
         self._release(previous)  # the pipeline no longer calls it
-        logger.info("[%s] Applied v%d", self.id, config.version)
+        logger.info("[%s/%s] Applied v%d", self.id, uc_cfg.use_case, uc_cfg.version)
 
-    def _applied(self, change: _Settings) -> None:
+    def _slot_applied_locked(self, change: _SlotSettings) -> None:
         """Under _lock, right after the worker thread installed `change`."""
-        self._settled_gen = max(self._settled_gen, change.gen)
-        self._installed_key = change.key
-        self.applied_config = change.config
-        self.applied_version = change.config.version
-        if self._error_version is not None and change.config.version >= self._error_version:
-            self.config_error = self._error_version = None
+        slot = change.slot
+        slot.settled_gen = max(slot.settled_gen, change.gen)
+        slot.installed_key = change.key
+        slot.applied_config = change.config
+        slot.applied_version = change.config.version
+        if slot.error_version is not None and change.config.version >= slot.error_version:
+            slot.config_error = slot.error_version = None
 
     def _cleanup(self) -> None:
         """Runs once: in the worker thread as it ends, or in stop() when the thread never started."""
@@ -569,27 +884,40 @@ class CameraWorker:
                 return
             self._cleaned_up = self._stopping = True
             queued, self._queue = self._queue, []
+            slots = list(self.slots.values())
             # without a stop() request the thread died: its intervals close as at an engine stop, and the
             # supervisor's watchdog starts a new worker (died())
             reason = self._end_reason if self._stop_requested else "engine_stop"
         self._stop_event.set()
-        if self.pipeline is not None:
-            self._shutdown_pipeline(self.pipeline, reason)
+        for slot in slots:
+            pipeline, detector = slot.pipeline, slot.detector
+            slot.pipeline = slot.detector = None
+            if pipeline is not None:
+                self._shutdown_pipeline(pipeline, reason)
+            self._release(detector)
         if self._stream is not None:
             self._stop_stream(self._stream)
-        self._release(self._detector)
+            self._stream = None
         for change in queued:
-            if isinstance(change, _Settings):
+            if isinstance(change, _SlotSettings):
                 self._release(change.detector)
+            elif isinstance(change, _SlotRemove):
+                pipeline, detector = change.slot.pipeline, change.slot.detector
+                change.slot.pipeline = change.slot.detector = None
+                if pipeline is not None:
+                    self._shutdown_pipeline(pipeline, reason)
+                self._release(detector)
             elif isinstance(change, _Stream):
                 self._stop_stream(change.stream)
         with self._lock:
+            for slot in slots:
+                slot.state = "stopped"
             self.state = "stopped"
             if not self._stop_requested:
                 self._died_at = self._clock()
         logger.info("[%s] Camera worker stopped (%s)", self.id, reason)
 
-    # --- any thread ----------------------------------------------------------------------------------------------
+    # --- any thread ------------------------------------------------------------------------------------------
 
     def _release(self, detector) -> None:
         if detector is None:

@@ -21,43 +21,81 @@ class CameraList(list):
 
 
 @dataclass(frozen=True)
+class UseCaseConfig:
+    use_case: str
+    version: int
+    schema_version: int
+    target_fps: int
+    settings: dict  # API-filled (every default present); parsed strictly by the worker
+    model_path: str  # relative to the models directory
+    imgsz: int | tuple[int, int]  # a JSON list becomes a tuple, so configs compare by value and pool keys hash
+
+    @classmethod
+    def from_api(cls, entry: Any, *, index: int | None = None) -> "UseCaseConfig":
+        """One EngineCameraUseCase entry. ValueError, naming the field but never its value, when malformed."""
+        prefix = f"useCases[{index}]." if index is not None else ""
+        if not isinstance(entry, dict):
+            where = f"useCases[{index}]" if index is not None else "a use case entry"
+            raise ValueError(f"'{where}' must be an object" if index is not None else f"{where} must be an object")
+        model = entry.get("model")
+        if not isinstance(model, dict):
+            raise ValueError(f"'{prefix}model' must be an object")
+        settings = entry.get("settings")
+        if not isinstance(settings, dict):
+            raise ValueError(f"'{prefix}settings' must be an object")
+        return cls(
+            use_case=_text(entry, "useCase", where=f"{prefix}useCase"),
+            version=_positive_int(entry.get("version"), f"{prefix}version"),
+            schema_version=_positive_int(entry.get("schemaVersion"), f"{prefix}schemaVersion"),
+            target_fps=_positive_int(entry.get("targetFps"), f"{prefix}targetFps"),
+            settings=settings,
+            model_path=_text(model, "path", where=f"{prefix}model.path"),
+            imgsz=_imgsz(model.get("imgsz"), where=f"{prefix}model.imgsz"),
+        )
+
+
+@dataclass(frozen=True)
 class CameraConfig:
     id: str
     name: str
-    use_case: str
-    version: int
-    settings: dict  # API-filled (every default present); parsed strictly by the worker
     source_url: str
-    target_fps: int
-    model_path: str  # relative to the models directory
-    imgsz: int | tuple[int, int]  # a JSON list becomes a tuple, so configs compare by value and pool keys hash
+    stream_fps: int
     nx_camera_id: str | None
+    use_cases: tuple[UseCaseConfig, ...]
+
+    @property
+    def effective_stream_fps(self) -> int:
+        """Decode ceiling for the camera's single stream: at least stream_fps and every slot's target_fps."""
+        if not self.use_cases:
+            return self.stream_fps
+        return max(self.stream_fps, *(uc.target_fps for uc in self.use_cases))
 
     @classmethod
     def from_api(cls, entry: Any) -> "CameraConfig":
-        """An EngineCamera (Task 3). ValueError, naming the field but never its value, when malformed."""
+        """An EngineCamera (Spec 3.3B). ValueError, naming the field but never its value, when malformed."""
         if not isinstance(entry, dict):
             raise ValueError("a camera entry must be an object")
-        model = entry.get("model")
-        if not isinstance(model, dict):
-            raise ValueError("'model' must be an object")
         nx_camera_id = entry.get("nxCameraId")
         if nx_camera_id is not None and not isinstance(nx_camera_id, str):
             raise ValueError("'nxCameraId' must be a string or null")
-        settings = entry.get("settings")
-        if not isinstance(settings, dict):
-            raise ValueError("'settings' must be an object")
+        raw_use_cases = entry.get("useCases")
+        if not isinstance(raw_use_cases, list):
+            raise ValueError("'useCases' must be a list")
+        parsed: list[UseCaseConfig] = []
+        seen: set[str] = set()
+        for i, uc in enumerate(raw_use_cases):
+            item = UseCaseConfig.from_api(uc, index=i)
+            if item.use_case in seen:
+                raise ValueError("duplicate useCase in 'useCases'")
+            seen.add(item.use_case)
+            parsed.append(item)
         return cls(
             id=_text(entry, "id"),
             name=_text(entry, "name", allow_empty=True),
-            use_case=_text(entry, "useCase"),
-            version=_positive_int(entry.get("version"), "version"),
-            settings=settings,
             source_url=_text(entry, "sourceUrl"),
-            target_fps=_positive_int(entry.get("targetFps"), "targetFps"),
-            model_path=_text(model, "path", where="model.path"),
-            imgsz=_imgsz(model.get("imgsz")),
+            stream_fps=_positive_int(entry.get("streamFps"), "streamFps"),
             nx_camera_id=nx_camera_id,
+            use_cases=tuple(parsed),
         )
 
 
@@ -74,9 +112,9 @@ def _positive_int(value: Any, where: str) -> int:
     return value
 
 
-def _imgsz(value: Any) -> int | tuple[int, int]:
+def _imgsz(value: Any, *, where: str = "model.imgsz") -> int | tuple[int, int]:
     if isinstance(value, (list, tuple)):
         if len(value) != 2:
-            raise ValueError("'model.imgsz' must be an integer or a list of two integers")
-        return (_positive_int(value[0], "model.imgsz"), _positive_int(value[1], "model.imgsz"))
-    return _positive_int(value, "model.imgsz")
+            raise ValueError(f"'{where}' must be an integer or a list of two integers")
+        return (_positive_int(value[0], where), _positive_int(value[1], where))
+    return _positive_int(value, where)

@@ -1,14 +1,17 @@
+import time
+
 import cv2
 import numpy as np
-import pytest
 
 from core.debug_frames import DebugPublisher
 
 
 class FakePipeline:
-    def __init__(self, frame, last_frame_at=1.0):
+    def __init__(self, frame, last_annotated_at=1.0):
         self._frame = frame
-        self.last_frame_at = last_frame_at
+        self.last_annotated_at = last_annotated_at
+        self.last_frame_at = last_annotated_at
+        self.debug_active = False
 
     def latest_frame(self):
         return self._frame
@@ -23,7 +26,7 @@ class FakePipelineExecutor:
         self.commands.append(("exists", key))
 
     def execute(self):
-        results = [1 if k in self.keys else 0 for op, k in self.commands]
+        results = [1 if k in self.keys else 0 for _, k in self.commands]
         self.commands.clear()
         return results
 
@@ -52,14 +55,19 @@ class ControlledClock:
         self.t += dt
 
 
-def test_debug_publisher_encodes_only_while_the_key_exists():
+def test_debug_publisher_encodes_only_watched_camera_usecase_and_toggles_debug_active():
     fake_redis = FakeRedisForDebug()
     clock = ControlledClock(0.0)
 
-    # 1080 x 1920 frame
-    frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
-    pipeline = FakePipeline(frame, last_frame_at=1.0)
-    pipelines_map = {"cam_gate": pipeline}
+    # Two use cases on the same camera
+    frame_gate = np.zeros((1080, 1920, 3), dtype=np.uint8)
+    frame_cashier = np.full((720, 1280, 3), 50, dtype=np.uint8)
+    gate_pipe = FakePipeline(frame_gate, last_annotated_at=1.0)
+    cashier_pipe = FakePipeline(frame_cashier, last_annotated_at=1.0)
+    pipelines_map = {
+        ("cam_gate", "vehicle_gate"): gate_pipe,
+        ("cam_gate", "cashier_presence"): cashier_pipe,
+    }
 
     publisher = DebugPublisher(
         redis_client=fake_redis,
@@ -67,50 +75,47 @@ def test_debug_publisher_encodes_only_while_the_key_exists():
         clock=clock,
     )
 
-    # 1. No key: run one check iteration (simulate thread body without starting background thread)
-    clock.advance(1.5)  # triggers key check
-    publisher.run_once = lambda: None  # we can step manually or run thread
-    # Let's start the publisher thread
+    clock.advance(1.5)
     publisher.start()
+    try:
+        # 1. No debug keys: nothing published, both pipelines have debug_active == False
+        time.sleep(0.05)
+        assert len(fake_redis.published) == 0
+        assert gate_pipe.debug_active is False and cashier_pipe.debug_active is False
 
-    # Wait a bit with no key: 0 published
-    import time
-    time.sleep(0.05)
-    assert len(fake_redis.published) == 0
+        # 2. Only vehicle_gate watched: cam:cam_gate:debug:vehicle_gate
+        fake_redis.keys.add("cam:cam_gate:debug:vehicle_gate")
+        clock.advance(1.5)
 
-    # 2. Key is SET: cam_gate:debug
-    fake_redis.keys.add("cam:cam_gate:debug")
-    clock.advance(1.5)  # triggers key check in publisher loop
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and len(fake_redis.published) == 0:
+            time.sleep(0.02)
 
-    # Wait for frame to be published
-    deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline and len(fake_redis.published) == 0:
-        time.sleep(0.02)
+        assert len(fake_redis.published) >= 1
+        channel, jpeg_bytes = fake_redis.published[0]
+        assert channel == "cam:cam_gate:debugframes:vehicle_gate"
+        assert all(ch == "cam:cam_gate:debugframes:vehicle_gate" for ch, _ in fake_redis.published)
+        assert gate_pipe.debug_active is True and cashier_pipe.debug_active is False
+        assert jpeg_bytes.startswith(b"\xff\xd8")
 
-    assert len(fake_redis.published) >= 1
-    channel, jpeg_bytes = fake_redis.published[0]
-    assert channel == "cam:cam_gate:debugframes"
-    assert jpeg_bytes.startswith(b"\xff\xd8")  # JPEG header
+        # Verify resized width <= 960
+        decoded = cv2.imdecode(np.frombuffer(jpeg_bytes, np.uint8), cv2.IMREAD_COLOR)
+        assert decoded is not None
+        h, w = decoded.shape[:2]
+        assert (w, h) == (960, 540)
 
-    # Verify resized width <= 960
-    decoded = cv2.imdecode(np.frombuffer(jpeg_bytes, np.uint8), cv2.IMREAD_COLOR)
-    assert decoded is not None
-    h, w = decoded.shape[:2]
-    assert w <= 960
-    assert w == 960
-    assert h == 540
+        # 3. Key deleted -> debug_active resets to False and stops publishing
+        fake_redis.keys.remove("cam:cam_gate:debug:vehicle_gate")
+        clock.advance(1.5)
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and gate_pipe.debug_active:
+            time.sleep(0.02)
+        assert gate_pipe.debug_active is False
+        count_after_removed = len(fake_redis.published)
 
-    # 3. Key is deleted: key gone -> stops publishing
-    fake_redis.keys.remove("cam:cam_gate:debug")
-    clock.advance(1.5)  # triggers next key check
-    time.sleep(0.05)
-    count_after_key_removed = len(fake_redis.published)
-
-    # Update frame time so it would have published if key still existed
-    pipeline.last_frame_at += 1.0
-    clock.advance(0.5)
-    time.sleep(0.05)
-
-    assert len(fake_redis.published) == count_after_key_removed
-
-    publisher.stop()
+        gate_pipe.last_annotated_at += 1.0
+        clock.advance(0.5)
+        time.sleep(0.05)
+        assert len(fake_redis.published) == count_after_removed
+    finally:
+        publisher.stop()

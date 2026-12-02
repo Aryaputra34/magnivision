@@ -232,14 +232,36 @@ def table_dict(*table_ids, **changes) -> dict:
     return d
 
 
+def uc_cfg(use_case: str = "restaurant_table", **over):
+    """A UseCaseConfig, version 1, on model a.onnx."""
+    from core.camera_config import UseCaseConfig
+
+    default_settings = table_dict("T1", "T2") if use_case == "restaurant_table" else example_dict(use_case)
+    if use_case == "vehicle_gate":
+        default_settings = {**default_settings, "anpr": {**default_settings.get("anpr", {}), "enabled": False}}
+    fields = dict(
+        use_case=use_case, version=1, schema_version=1, target_fps=5,
+        settings=default_settings, model_path="a.onnx", imgsz=1920,
+    )
+    fields.update(over)
+    return UseCaseConfig(**fields)
+
+
 def cfg(**over):
-    """A restaurant_table CameraConfig, version 1, on model a.onnx."""
+    """A CameraConfig with one default restaurant_table use case, or explicit `use_cases`."""
     from core.camera_config import CameraConfig
 
+    use_cases = over.pop("use_cases", None)
+    if use_cases is None:
+        uc_keys = ("use_case", "version", "schema_version", "target_fps", "settings", "model_path", "imgsz")
+        uc_over = {k: over.pop(k) for k in uc_keys if k in over}
+        use_cases = (uc_cfg(**uc_over),)
+    else:
+        use_cases = tuple(use_cases)
+    default_stream_fps = max((u.target_fps for u in use_cases), default=5)
     fields = dict(
-        id="cam1", name="Cam 1", use_case="restaurant_table", version=1, settings=table_dict("T1", "T2"),
-        source_url="rtsp://admin:s3cret@10.0.0.5/main", target_fps=5, model_path="a.onnx", imgsz=1920,
-        nx_camera_id=None,
+        id="cam1", name="Cam 1", source_url="rtsp://admin:s3cret@10.0.0.5/main",
+        stream_fps=default_stream_fps, nx_camera_id=None, use_cases=use_cases,
     )
     fields.update(over)
     return CameraConfig(**fields)
@@ -248,15 +270,21 @@ def cfg(**over):
 class FakeStream:
     """Stands in for StreamManager. While started, get_frame() serves LIVE_FRAME with a new timestamp at most every
     `period` s of real time (epoch ms from `clock`, strictly increasing); with deliver=False it never has a frame.
-    Counts its starts, stops and get_frame() calls (`reads`)."""
+    Counts its starts, stops, in-place FPS updates, and get_frame() calls (`reads`)."""
 
     def __init__(self, source, camera_id, target_fps, *, clock=time.time, deliver=True, period=0.01):
         self.source, self.camera_id, self.target_fps = source, camera_id, target_fps
         self.clock, self.deliver, self.period = clock, deliver, period
         self.starts = self.stops = self.reads = 0
+        self.fps_updates: list[int] = []
         self._lock = threading.Lock()
         self._ts = 0
         self._minted = 0.0
+
+    def set_target_fps(self, target_fps: int) -> None:
+        with self._lock:
+            self.target_fps = target_fps
+            self.fps_updates.append(target_fps)
 
     def start(self):
         self.starts += 1
@@ -330,8 +358,8 @@ def make_worker(deps, fake_yolo):
 
     made = []
 
-    def make(config=None, *, clock=time.time):
-        w = CameraWorker(config or cfg(), deps, clock=clock)
+    def make(config=None, *, clock=time.time, monotonic=time.monotonic, rejected=None):
+        w = CameraWorker(config or cfg(), deps, clock=clock, monotonic=monotonic, rejected=rejected)
         made.append(w)
         return w
 

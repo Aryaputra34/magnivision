@@ -116,11 +116,15 @@ describe('MediaMTX path sync', () => {
   const body = (over: Record<string, unknown> = {}) => ({
     id: 'gate_a',
     name: 'Gate A',
-    useCase: 'cashier_presence',
     sourceType: 'RTSP',
     mainStreamUrl: URL_MAIN,
     subStreamUrl: URL_SUB,
-    settings: validSettings('cashier_presence'),
+    useCases: [
+      {
+        useCase: 'cashier_presence',
+        settings: validSettings('cashier_presence'),
+      },
+    ],
     ...over,
   });
   const create = (over: Record<string, unknown> = {}) =>

@@ -86,3 +86,53 @@ def test_each_pipeline_calls_publish_boxes_once_per_run(fake_yolo, use_case):
     p.run(FRAME.copy(), 1000)
     assert boxes.calls == 1
 
+
+@pytest.mark.parametrize("use_case", ASSIGNABLE)
+def test_pipelines_accept_read_only_frame_without_mutation(fake_yolo, use_case):
+    p = make_pipeline(use_case)
+    base = np.full((720, 1280, 3), 42, np.uint8)
+    ro = base.view()
+    ro.setflags(write=False)
+    out = p.run(ro, 1000)
+    assert out.shape == base.shape
+    assert np.array_equal(base, np.full((720, 1280, 3), 42, np.uint8))
+
+
+@pytest.mark.parametrize("use_case", ASSIGNABLE)
+def test_draw_on_demand_skips_annotations_until_debug_or_event(fake_yolo, use_case, stream):
+    p = make_pipeline(use_case, stream=stream)
+    p.draw_annotations = False
+    p.debug_active = False
+    ro = FRAME.view()
+    ro.setflags(write=False)
+
+    # Headless with no debug viewer and no events: skips frame.copy() and OpenCV drawing
+    out = p.run(ro, 1000)
+    assert out is ro
+    assert p.latest_frame() is None and p.last_annotated_at == 0.0
+    assert p.live  # live telemetry still emitted
+
+    # Enabling debug_active renders an annotated copy and updates latest_frame()
+    p.debug_active = True
+    out_debug = p.run(ro, 2000)
+    assert out_debug is not ro
+    assert p.latest_frame() is out_debug and p.last_annotated_at > 0.0
+
+
+def test_draw_on_demand_renders_annotated_snapshot_when_event_is_emitted(fake_yolo, stream):
+    p = make_pipeline("cashier_presence", stream=stream)
+    p.draw_annotations = False
+    p.debug_active = False
+    ro = FRAME.view()
+    ro.setflags(write=False)
+
+    # First frame establishes presence clock (no alert yet -> unannotated)
+    out1 = p.run(ro, 40_000)
+    assert out1 is ro
+    # Exceed absence_alert_timeout_sec -> emits cashier_unattended -> must render annotated frame for snapshot
+    out2 = p.run(ro, 60_000)
+    assert any(m["message"] == "event" and m["type"] == "cashier_unattended" for m in stream.sent)
+    assert out2 is not ro
+
+
+

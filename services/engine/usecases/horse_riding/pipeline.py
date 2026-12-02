@@ -275,37 +275,40 @@ class HorseRidingPipeline(BasePipeline):
                         direction = "DEPARTURE" if is_in else "RETURN"
                         self._on_horse_crossed(tid, direction, timestamp_ms)
 
-        # 5. Render Visualizations
-        annotated_frame = frame.copy()
+        # 5. Render Visualizations (draw-on-demand)
+        if self.should_annotate:
+            annotated_frame = frame.copy()
 
-        # Draw ROI polygon if defined
-        if self.roi_pts is not None:
-            cv2.polylines(annotated_frame, [self.roi_pts], isClosed=True, color=(100, 255, 100), thickness=2)
+            # Draw ROI polygon if defined
+            if self.roi_pts is not None:
+                cv2.polylines(annotated_frame, [self.roi_pts], isClosed=True, color=(100, 255, 100), thickness=2)
 
-        # Draw Tripwire
-        if self.tripwire_enabled and self.line_zone is not None and self.line_zone_annotator is not None:
-            annotated_frame = self.line_zone_annotator.annotate(annotated_frame, line_counter=self.line_zone)
+            # Draw Tripwire
+            if self.tripwire_enabled and self.line_zone is not None and self.line_zone_annotator is not None:
+                annotated_frame = self.line_zone_annotator.annotate(annotated_frame, line_counter=self.line_zone)
 
-        # Draw Trajectory Traces (motion trails)
-        if self.show_traces and len(detections) > 0:
-            annotated_frame = self.trace_annotator.annotate(annotated_frame, detections=detections)
+            # Draw Trajectory Traces (motion trails)
+            if self.show_traces and len(detections) > 0:
+                annotated_frame = self.trace_annotator.annotate(annotated_frame, detections=detections)
 
-        # Draw Bounding Boxes and Labels
-        if self.show_boxes and len(detections) > 0:
-            annotated_frame = self.box_annotator.annotate(annotated_frame, detections=detections)
-            if self.show_labels:
-                if detections.tracker_id is not None:
-                    labels = [
-                        f"{self.label_singular} #{tid} ({conf:.0%})" if tid is not None
-                        else f"{self.label_singular} ({conf:.0%})"
-                        for tid, conf in zip(detections.tracker_id, detections.confidence)
-                    ]
-                else:
-                    labels = [f"{self.label_singular} ({conf:.0%})" for conf in detections.confidence]
-                annotated_frame = self.label_annotator.annotate(annotated_frame, detections=detections, labels=labels)
+            # Draw Bounding Boxes and Labels
+            if self.show_boxes and len(detections) > 0:
+                annotated_frame = self.box_annotator.annotate(annotated_frame, detections=detections)
+                if self.show_labels:
+                    if detections.tracker_id is not None:
+                        labels = [
+                            f"{self.label_singular} #{tid} ({conf:.0%})" if tid is not None
+                            else f"{self.label_singular} ({conf:.0%})"
+                            for tid, conf in zip(detections.tracker_id, detections.confidence)
+                        ]
+                    else:
+                        labels = [f"{self.label_singular} ({conf:.0%})" for conf in detections.confidence]
+                    annotated_frame = self.label_annotator.annotate(annotated_frame, detections=detections, labels=labels)
 
-        # 6. Render Executive Glassmorphic HUD
-        annotated_frame = self._render_executive_hud(annotated_frame)
+            # 6. Render Executive Glassmorphic HUD
+            annotated_frame = self._render_executive_hud(annotated_frame)
+        else:
+            annotated_frame = frame
 
         line = self.line_zone if self.tripwire_enabled else None
         self.emit_status({

@@ -1,4 +1,25 @@
 {
   "label": "Restaurant tables",
-  "schemaVersion": 1
+  "description": "Monitor dining table occupancy status, turnover, and dwell duration.",
+  "category": "hospitality",
+  "schemaVersion": 1,
+  "defaultFps": 1,
+  "summary": [
+    {
+      "field": "occupiedTables",
+      "label": "Occupied",
+      "kind": "gauge"
+    },
+    {
+      "field": "totalTables",
+      "label": "Total",
+      "kind": "gauge"
+    },
+    {
+      "field": "occupancyRatePct",
+      "label": "Rate",
+      "kind": "gauge",
+      "unit": "%"
+    }
+  ]
 }

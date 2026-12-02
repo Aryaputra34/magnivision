@@ -6,7 +6,22 @@ import { createTestApp } from './app';
 import { asRole } from './helpers/auth';
 import { flushRedis, ownerQuery, resetDb } from './setup/db';
 
-type Body = { status: { live: unknown } | null };
+type Body = {
+  status: {
+    state: string;
+    lastFrameAt: number | null;
+    useCases: Record<
+      string,
+      {
+        state: string;
+        fps: number;
+        appliedVersion: number | null;
+        configError: string | null;
+        live: unknown;
+      }
+    >;
+  } | null;
+};
 
 describe('camera status and the latest frame', () => {
   let app: INestApplication<App>;
@@ -16,21 +31,26 @@ describe('camera status and the latest frame', () => {
   const http = () => request(app.getHttpServer());
   const seedCamera = (id: string) =>
     ownerQuery(
-      `INSERT INTO "Camera" ("id", "name", "useCase", "sourceType", "mainStreamUrlEnc", "activeVersion", "updatedAt")
-       VALUES ($1, $1, 'cashier_presence', 'FILE', 'enc', 1, now())`,
+      `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc", "updatedAt")
+       VALUES ($1, $1, 'FILE', 'enc', now())`,
       id,
     );
   const status = (over: Record<string, string> = {}) => ({
     state: 'running',
     fps: '4.9',
     lastFrameAt: '1760000000000',
-    appliedVersion: '13',
-    configError: '',
-    useCase: 'cashier_presence',
     engineGroup: 'default',
     bootId: 'abc',
     restarts: '2',
-    live: '{"people":1}',
+    useCases: JSON.stringify({
+      cashier_presence: {
+        state: 'running',
+        fps: 2.0,
+        appliedVersion: 13,
+        configError: null,
+        live: { people: 1 },
+      },
+    }),
     updatedAt: '1760000000500',
     ...over,
   });
@@ -50,7 +70,7 @@ describe('camera status and the latest frame', () => {
     await redis.quit();
   });
 
-  it('a camera with a status hash → online true and parsed numbers; without one → online false, status null', async () => {
+  it('a camera with a multi-usecase status hash → online true and parsed numbers; without one → online false, status null', async () => {
     await redis.hset('cam:cam_a:status', status());
 
     const a = await http()
@@ -63,11 +83,17 @@ describe('camera status and the latest frame', () => {
         state: 'running',
         fps: 4.9,
         lastFrameAt: 1760000000000,
-        appliedVersion: 13,
-        configError: null,
         restarts: 2,
-        live: { people: 1 },
         updatedAt: 1760000000500,
+        useCases: {
+          cashier_presence: {
+            state: 'running',
+            fps: 2,
+            appliedVersion: 13,
+            configError: null,
+            live: { people: 1 },
+          },
+        },
       },
     });
 
@@ -83,27 +109,37 @@ describe('camera status and the latest frame', () => {
       .expect(404);
   });
 
-  it('empty lastFrameAt and appliedVersion read as null; a configError is passed through', async () => {
-    await redis.hset(
-      'cam:cam_a:status',
-      status({
-        state: 'starting',
-        lastFrameAt: '',
-        appliedVersion: '',
-        configError: 'v13 rejected: bad',
-        live: '{}',
-      }),
-    );
+  it('defensive fallback: legacy single-use-case status hash (without useCases field) is wrapped into useCases[useCase]', async () => {
+    await redis.hset('cam:cam_a:status', {
+      state: 'starting',
+      fps: '4.5',
+      lastFrameAt: '',
+      appliedVersion: '',
+      configError: 'v13 rejected: bad',
+      useCase: 'cashier_presence',
+      restarts: '1',
+      live: '{"clerkPresent":true}',
+      updatedAt: '1760000000500',
+    });
     const res = await http()
       .get('/api/v1/cameras/cam_a/status')
       .set('Cookie', cookie)
       .expect(200);
-    expect((res.body as Body).status).toMatchObject({
+    expect((res.body as Body).status).toEqual({
       state: 'starting',
+      fps: 4.5,
       lastFrameAt: null,
-      appliedVersion: null,
-      configError: 'v13 rejected: bad',
-      live: {},
+      restarts: 1,
+      updatedAt: 1760000000500,
+      useCases: {
+        cashier_presence: {
+          state: 'starting',
+          fps: 4.5,
+          appliedVersion: null,
+          configError: 'v13 rejected: bad',
+          live: { clerkPresent: true },
+        },
+      },
     });
   });
 
@@ -122,11 +158,17 @@ describe('camera status and the latest frame', () => {
           state: 'running',
           fps: 4.9,
           lastFrameAt: 1760000000000,
-          appliedVersion: 13,
-          configError: null,
           restarts: 2,
-          live: { people: 1 },
           updatedAt: 1760000000500,
+          useCases: {
+            cashier_presence: {
+              state: 'running',
+              fps: 2,
+              appliedVersion: 13,
+              configError: null,
+              live: { people: 1 },
+            },
+          },
         },
       },
     ]);
@@ -162,18 +204,18 @@ describe('camera status and the latest frame', () => {
       .expect(404);
   });
 
-  it("a live field that isn't JSON reads as {}", async () => {
-    await redis.hset('cam:cam_a:status', status({ live: 'not json' }));
-    await redis.hset('cam:cam_b:status', status({ live: '[1,2]' }));
+  it('an invalid useCases JSON field reads as {}', async () => {
+    await redis.hset('cam:cam_a:status', status({ useCases: 'not json' }));
+    await redis.hset('cam:cam_b:status', status({ useCases: '[1,2]' }));
     const a = await http()
       .get('/api/v1/cameras/cam_a/status')
       .set('Cookie', cookie)
       .expect(200);
-    expect((a.body as Body).status?.live).toEqual({});
+    expect((a.body as Body).status?.useCases).toEqual({});
     const b = await http()
       .get('/api/v1/cameras/cam_b/status')
       .set('Cookie', cookie)
       .expect(200);
-    expect((b.body as Body).status?.live).toEqual({});
+    expect((b.body as Body).status?.useCases).toEqual({});
   });
 });

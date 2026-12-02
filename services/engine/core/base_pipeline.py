@@ -61,6 +61,9 @@ class BasePipeline(ABC):
         # Latest frame, read by DebugPublisher and the live preview
         self._frame_lock = threading.Lock()
         self._latest_frame: Optional[np.ndarray] = None
+        self.draw_annotations: bool = True  # set False by CameraWorker in headless mode (draw-on-demand)
+        self.debug_active: bool = False  # toggled by DebugPublisher while cam:{id}:debug:{useCase} exists
+        self.last_annotated_at = 0.0
         self.last_frame_at = 0.0
         self.fps = 0.0
         self.live: Dict[str, Any] = {}  # the latest emit_status payload
@@ -70,6 +73,11 @@ class BasePipeline(ABC):
         self._last_box_error_log = 0.0
 
         logger.info(f"[{self.camera_name}] {self.use_case} pipeline ready (imgsz={settings.imgsz}, device='{device}').")
+
+    @property
+    def should_annotate(self) -> bool:
+        """True when OpenCV annotations should be rendered (preview/standalone, active debug viewer, or event snapshot)."""
+        return self.draw_annotations or self.debug_active or bool(self._pending)
 
     @property
     def nx_id(self) -> str:
@@ -162,11 +170,13 @@ class BasePipeline(ABC):
     def run(self, frame: np.ndarray, timestamp_ms: int) -> np.ndarray:
         """process_frame() plus event snapshots, live preview frame and FPS."""
         annotated = None
+        was_annotated = False
         self._pending = []
         self._current_frame_size = frame.shape[:2]
         self._current_timestamp_ms = timestamp_ms
         try:
             annotated = self.process_frame(frame, timestamp_ms)
+            was_annotated = self.should_annotate
             return annotated
         finally:
             pending, self._pending = self._pending, None
@@ -176,8 +186,10 @@ class BasePipeline(ABC):
 
             now = time.time()
             if annotated is not None:
-                with self._frame_lock:
-                    self._latest_frame = annotated
+                if was_annotated:
+                    with self._frame_lock:
+                        self._latest_frame = annotated
+                    self.last_annotated_at = now
                 dt = now - self.last_frame_at
                 if 0 < dt < 10:
                     self.fps = 1 / dt if not self.fps else 0.9 * self.fps + 0.1 / dt

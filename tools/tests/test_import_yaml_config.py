@@ -110,7 +110,16 @@ def test_transforms_and_payload():
            "nx_camera_id": "00000000-0000-0000-0000-000000000000"}
     p = camera_payload(cam, "horse_riding", {})
     assert p["nxCameraId"] is None and p["targetFps"] == 10 and p["sourceType"] == "MEDIAMTX"
-    assert p["enabled"] is True and p["note"] == "imported from cameras.yaml"
+    assert p["enabled"] is True
+    assert p["useCases"] == [
+        {
+            "useCase": "horse_riding",
+            "enabled": True,
+            "targetFps": 10,
+            "settings": {},
+            "note": "imported from cameras.yaml",
+        }
+    ]
 
 
 def test_table_monitoring_is_lifted():

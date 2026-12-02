@@ -365,7 +365,10 @@ class RestaurantCounterPipeline(BasePipeline):
                 default_conf=self.conf_thresh
             )
 
-        # 9. Render visualizations
+        # 9. Render visualizations (draw-on-demand)
+        if not self.should_annotate:
+            return frame
+
         annotated_frame = frame.copy()
 
         # Render table polygons & badges
@@ -447,6 +450,9 @@ class RestaurantCounterPipeline(BasePipeline):
 
         if np.any(crossed_in) or np.any(crossed_out):
             self._check_capacity_alerts(self.current_occupancy, timestamp_ms)
+
+        if not self.should_annotate:
+            return frame
 
         annotated_frame = frame.copy()
         annotated_frame = self.line_zone_annotator.annotate(annotated_frame, line_counter=self.line_zone)

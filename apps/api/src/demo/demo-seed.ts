@@ -67,14 +67,19 @@ export async function seedDemo(
     const dto: CreateCameraDto = {
       id: camera.id,
       name: camera.name,
-      useCase: camera.useCase,
+      area: camera.area ?? null,
       sourceType: SourceType.FILE,
-      mainStreamUrl: `demo/${camera.useCase}.mp4`,
-      settings: camera.settings as Record<string, unknown>,
-      note: 'demo seed',
+      mainStreamUrl: camera.streamFile,
       targetFps: 5,
       engineGroup: DEMO_GROUP,
       enabled: true,
+      useCases: camera.useCases.map((uc) => ({
+        useCase: uc.useCase,
+        enabled: true,
+        targetFps: uc.targetFps,
+        settings: uc.settings as Record<string, unknown>,
+        note: 'demo seed',
+      })),
     };
     await cameras.create(actor, dto);
     created.cameras.push(camera.id);

@@ -134,10 +134,14 @@ describe('evidence: keep by hand', () => {
       .send({
         id: 'ev_api_cam',
         name: 'Cam',
-        useCase: 'cashier_presence',
         sourceType: 'RTSP',
         mainStreamUrl: 'rtsp://u:p@10.1.2.3/main',
-        settings: validSettings('cashier_presence'),
+        useCases: [
+          {
+            useCase: 'cashier_presence',
+            settings: validSettings('cashier_presence'),
+          },
+        ],
       })
       .expect(201);
     const patch = (cookie: string) =>

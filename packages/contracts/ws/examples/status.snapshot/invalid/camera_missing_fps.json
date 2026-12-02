@@ -4,14 +4,20 @@
     "cam_a": {
       "state": "running",
       "lastFrameAt": 1760436000500,
-      "appliedVersion": 3,
-      "configError": null,
       "restarts": 0,
-      "live": {
-        "inCount": 2,
-        "outCount": 1
-      },
-      "updatedAt": 1760436000600
+      "updatedAt": 1760436000600,
+      "useCases": {
+        "vehicle_gate": {
+          "state": "running",
+          "fps": 5.0,
+          "appliedVersion": 3,
+          "configError": null,
+          "live": {
+            "inCount": 2,
+            "outCount": 1
+          }
+        }
+      }
     }
   }
 }

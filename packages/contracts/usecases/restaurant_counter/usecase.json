@@ -1,4 +1,20 @@
 {
   "label": "Restaurant occupancy",
-  "schemaVersion": 1
+  "description": "Track restaurant occupancy against warning and maximum capacity thresholds.",
+  "category": "hospitality",
+  "schemaVersion": 1,
+  "defaultFps": 2,
+  "summary": [
+    {
+      "field": "occupancy",
+      "label": "Occupancy",
+      "kind": "gauge",
+      "unit": "persons"
+    },
+    {
+      "field": "maxCapacity",
+      "label": "Capacity",
+      "kind": "gauge"
+    }
+  ]
 }

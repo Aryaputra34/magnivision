@@ -14,11 +14,6 @@ export class SaveConfigDto {
   @Min(1)
   baseVersion!: number;
 
-  @ApiPropertyOptional({ description: 'Changing it needs SUPERADMIN' })
-  @ValidateIf((_o, v) => v !== undefined)
-  @IsString()
-  useCase?: string;
-
   @ApiProperty({
     description: 'Validated against the use case settings schema',
   })

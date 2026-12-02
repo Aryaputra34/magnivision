@@ -34,8 +34,8 @@ export async function resetDb(): Promise<void> {
   }
   await ownerQuery(
     `UPDATE "SiteSettings" SET "siteName" = 'MagniVision', "brandSubtitle" = NULL, "brandLogoUrl" = NULL,
-            "timeZone" = 'Asia/Jakarta', "recordingRetentionDays" = 7, "snapshotRetentionDays" = 90,
-            "auditSnapshotRetentionDays" = 365, "evidenceRetentionDays" = 365`,
+            "timeZone" = 'Asia/Jakarta', "maxUseCasesPerCamera" = 4, "recordingRetentionDays" = 7,
+            "snapshotRetentionDays" = 90, "auditSnapshotRetentionDays" = 365, "evidenceRetentionDays" = 365`,
   );
 }
 

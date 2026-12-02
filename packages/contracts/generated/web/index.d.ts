@@ -798,13 +798,26 @@ export interface CameraStatus {
   state: string;
   fps: number;
   lastFrameAt: number | null;
+  restarts: number;
+  updatedAt: number;
+  useCases: {
+    [k: string]: CameraUseCaseStatus;
+  };
+}
+/**
+ * Per-use-case runtime status published inside cam:{id}:status `useCases`.
+ *
+ * This interface was referenced by `StatusSnapshot`'s JSON-Schema
+ * via the `definition` "CameraUseCaseStatus".
+ */
+export interface CameraUseCaseStatus {
+  state: string;
+  fps: number;
   appliedVersion: number | null;
   configError: string | null;
-  restarts: number;
   live: {
     [k: string]: unknown;
   };
-  updatedAt: number;
 }
 
 export interface ServerToClientEvents {

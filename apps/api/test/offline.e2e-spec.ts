@@ -28,8 +28,8 @@ describe('OfflineJob: camera_offline intervals', () => {
   const tick = (now?: Date) => app.get(OfflineJob).tick(now);
   const seedCamera = (id: string, enabled = true) =>
     ownerQuery(
-      `INSERT INTO "Camera" ("id", "name", "useCase", "sourceType", "mainStreamUrlEnc", "enabled", "activeVersion", "updatedAt")
-       VALUES ($1, $1, 'cashier_presence', 'FILE', 'enc', $2, 1, now())`,
+      `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc", "enabled", "updatedAt")
+       VALUES ($1, $1, 'FILE', 'enc', $2, now())`,
       id,
       enabled,
     );

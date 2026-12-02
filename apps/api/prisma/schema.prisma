@@ -101,49 +101,65 @@ model LoginLog {
 }
 
 model Camera {
-  id                    String                @id // slug
+  id                    String          @id // slug
   name                  String
   area                  String?
-  useCase               String
-  enabled               Boolean               @default(true)
+  enabled               Boolean         @default(true)
   sourceType            SourceType
   mainStreamUrlEnc      String
   subStreamUrlEnc       String?
-  targetFps             Int                   @default(5)
-  engineGroup           String                @default("default")
-  auditCamera           Boolean               @default(false)
-  recordingEnabled      Boolean               @default(true)
-  recordingStream       StreamChoice          @default(MAIN)
-  inferenceStream       StreamChoice          @default(MAIN)
+  /// Upper FPS decode ceiling for this camera (used when higher than max active use-case FPS).
+  targetFps             Int             @default(10)
+  engineGroup           String          @default("default")
+  auditCamera           Boolean         @default(false)
+  recordingEnabled      Boolean         @default(true)
+  recordingStream       StreamChoice    @default(MAIN)
+  inferenceStream       StreamChoice    @default(MAIN)
   retentionDays         Int? // null = site default
   evidenceRetentionDays Int? // null = site default
-  clipBeforeSec         Int                   @default(15)
-  clipAfterSec          Int                   @default(15)
+  clipBeforeSec         Int             @default(15)
+  clipAfterSec          Int             @default(15)
   nxCameraId            String?
-  activeVersion         Int
-  firstSeenAt           DateTime?             @db.Timestamptz(3) // first time the engine's status key was seen
-  createdAt             DateTime              @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime              @updatedAt @db.Timestamptz(3)
-  versions              CameraConfigVersion[]
+  firstSeenAt           DateTime?       @db.Timestamptz(3) // first time the engine's status key was seen
+  createdAt             DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime        @updatedAt @db.Timestamptz(3)
+  useCases              CameraUseCase[]
   events                Event[]
   intervals             Interval[]
   metrics               Metric[]
 }
 
-model CameraConfigVersion {
+/// Assignment of one use case on one camera (1 Camera -> 0..N UseCases).
+model CameraUseCase {
+  id            String                       @id @default(uuid()) @db.Uuid
   cameraId      String
-  camera        Camera   @relation(fields: [cameraId], references: [id], onDelete: Cascade, onUpdate: Restrict)
-  version       Int
+  camera        Camera                       @relation(fields: [cameraId], references: [id], onDelete: Cascade, onUpdate: Restrict)
   useCase       String
-  settings      Json
-  schemaVersion Int
-  authorType    String
-  authorId      String
-  authorName    String
-  note          String?
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  enabled       Boolean                      @default(true)
+  /// Target inference FPS for this use case (throttled from the camera's decoded stream).
+  targetFps     Int                          @default(5)
+  activeVersion Int
+  createdAt     DateTime                     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime                     @updatedAt @db.Timestamptz(3)
+  versions      CameraUseCaseConfigVersion[]
 
-  @@id([cameraId, version])
+  @@unique([cameraId, useCase])
+  @@index([useCase, enabled])
+}
+
+model CameraUseCaseConfigVersion {
+  cameraUseCaseId String        @db.Uuid
+  cameraUseCase   CameraUseCase @relation(fields: [cameraUseCaseId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  version         Int
+  settings        Json
+  schemaVersion   Int
+  authorType      String
+  authorId        String
+  authorName      String
+  note            String?
+  createdAt       DateTime      @default(now()) @db.Timestamptz(3)
+
+  @@id([cameraUseCaseId, version])
 }
 
 model Event {
@@ -162,6 +178,7 @@ model Event {
   evidence      Evidence?
 
   @@index([cameraId, type, time])
+  @@index([cameraId, useCase, time])
   @@index([time])
 }
 
@@ -180,6 +197,7 @@ model Interval {
   data          Json
 
   @@index([cameraId, kind, start])
+  @@index([cameraId, useCase, start])
 }
 
 model Metric {
@@ -190,7 +208,7 @@ model Metric {
   minute   DateTime @db.Timestamptz(3)
   value    Float
 
-  @@id([cameraId, name, minute])
+  @@id([cameraId, useCase, name, minute])
 }
 
 model DeadEvent {
@@ -242,13 +260,14 @@ model AiModel {
   updatedAt       DateTime    @updatedAt @db.Timestamptz(3)
 }
 
-/// One row (id = 1, enforced by a CHECK): the site's branding, time zone and retention defaults.
+/// One row (id = 1, enforced by a CHECK): the site's branding, time zone, use-case limits and retention defaults.
 model SiteSettings {
   id                         Int      @id @default(1)
   siteName                   String
   brandSubtitle              String?
   brandLogoUrl               String?
   timeZone                   String
+  maxUseCasesPerCamera       Int      @default(4)
   recordingRetentionDays     Int
   snapshotRetentionDays      Int
   auditSnapshotRetentionDays Int

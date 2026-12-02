@@ -1,20 +1,18 @@
 import { randomBytes } from 'node:crypto';
-import type { Camera } from '../generated/prisma/client';
-import { toCameraView } from './camera-view';
+import { type CameraWithUseCases, toCameraView } from './camera-view';
 import { UrlCipher } from './url-cipher';
 
 const cipher = new UrlCipher(randomBytes(32));
 
-const camera: Camera = {
+const camera: CameraWithUseCases = {
   id: 'cam_a',
   name: 'Cam A',
   area: 'Gate',
-  useCase: 'vehicle_gate',
   enabled: true,
   sourceType: 'RTSP',
   mainStreamUrlEnc: cipher.encrypt('rtsp://u:p@h/main'),
   subStreamUrlEnc: cipher.encrypt('rtsp://u:p@h/sub'),
-  targetFps: 5,
+  targetFps: 10,
   engineGroup: 'default',
   auditCamera: false,
   inferenceStream: 'MAIN',
@@ -25,20 +23,24 @@ const camera: Camera = {
   clipBeforeSec: 15,
   clipAfterSec: 15,
   nxCameraId: null,
-  activeVersion: 3,
+  firstSeenAt: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+  useCases: [
+    {
+      id: '00000000-0000-0000-0000-000000000001',
+      cameraId: 'cam_a',
+      useCase: 'vehicle_gate',
+      enabled: true,
+      targetFps: 5,
+      activeVersion: 3,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+    },
+  ],
 };
 
-const USER_KEYS = [
-  'activeVersion',
-  'area',
-  'enabled',
-  'id',
-  'liveUrls',
-  'name',
-  'useCase',
-];
+const USER_KEYS = ['area', 'enabled', 'id', 'liveUrls', 'name', 'useCases'];
 const MANAGER_KEYS = [
   ...USER_KEYS,
   'auditCamera',
@@ -54,10 +56,20 @@ const MANAGER_KEYS = [
 ].sort();
 
 describe('toCameraView', () => {
-  it('USER sees only the basic keys', () => {
-    expect(
-      Object.keys(toCameraView(camera, 'USER', cipher, true)).sort(),
-    ).toEqual(USER_KEYS);
+  it('USER sees only the basic keys including useCases', () => {
+    const view = toCameraView(camera, 'USER', cipher, true);
+    expect(Object.keys(view).sort()).toEqual(USER_KEYS);
+    expect(view.useCases).toEqual([
+      {
+        id: '00000000-0000-0000-0000-000000000001',
+        useCase: 'vehicle_gate',
+        enabled: true,
+        targetFps: 5,
+        activeVersion: 3,
+        createdAt: new Date('2026-01-01T00:00:00.000Z'),
+        updatedAt: new Date('2026-01-02T00:00:00.000Z'),
+      },
+    ]);
   });
 
   it('MANAGER adds the config keys but no URLs', () => {
@@ -123,7 +135,7 @@ describe('toCameraView', () => {
   });
 
   it('recordingPath is derived: zv_<id>, the sub path when SUB records, null with recording off or FILE', () => {
-    const path = (c: Camera) =>
+    const path = (c: CameraWithUseCases) =>
       (
         toCameraView(c, 'MANAGER', cipher, true) as {
           recordingPath: string | null;

@@ -145,8 +145,6 @@ class CashierPresencePipeline(BasePipeline):
             self.visitor_present = False
 
         # 3. Determine Operational State & Handle Alerts
-        annotated_frame = frame.copy()
-
         if self.clerk_present:
             if self.desk_session:
                 self.close_interval(self.desk_session)
@@ -204,37 +202,41 @@ class CashierPresencePipeline(BasePipeline):
                     status_color = (0, 165, 255) # Orange
                     self.clerk_annotator.color = sv.Color.from_hex("#FFA500")
 
-        # 4. Annotate Scene
-        annotated_frame = self.clerk_annotator.annotate(scene=annotated_frame)
-        if self.visitor_annotator is not None:
-            annotated_frame = self.visitor_annotator.annotate(scene=annotated_frame)
+        # 4. Annotate Scene (draw-on-demand)
+        if self.should_annotate:
+            annotated_frame = frame.copy()
+            annotated_frame = self.clerk_annotator.annotate(scene=annotated_frame)
+            if self.visitor_annotator is not None:
+                annotated_frame = self.visitor_annotator.annotate(scene=annotated_frame)
 
-        # Draw person detection bounding boxes & confidence labels
-        labels = [f"person {c:.2f}" for c in detections.confidence]
-        annotated_frame = self.box_annotator.annotate(scene=annotated_frame, detections=detections)
-        annotated_frame = self.label_annotator.annotate(scene=annotated_frame, detections=detections, labels=labels)
+            # Draw person detection bounding boxes & confidence labels
+            labels = [f"person {c:.2f}" for c in detections.confidence]
+            annotated_frame = self.box_annotator.annotate(scene=annotated_frame, detections=detections)
+            annotated_frame = self.label_annotator.annotate(scene=annotated_frame, detections=detections, labels=labels)
 
-        # 5. Diagnostic Top HUD Overlay
-        w = frame.shape[1]
-        cv2.rectangle(annotated_frame, (0, 0), (w, 80), (25, 25, 25), -1)
-        cv2.putText(
-            annotated_frame,
-            f"{self.camera_name} | Clerk: {clerk_count} | Visitor: {visitor_count}",
-            (25, 32),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.75,
-            (255, 255, 255),
-            2
-        )
-        cv2.putText(
-            annotated_frame,
-            self.current_state,
-            (25, 68),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            0.85,
-            status_color,
-            2
-        )
+            # 5. Diagnostic Top HUD Overlay
+            w = frame.shape[1]
+            cv2.rectangle(annotated_frame, (0, 0), (w, 80), (25, 25, 25), -1)
+            cv2.putText(
+                annotated_frame,
+                f"{self.camera_name} | Clerk: {clerk_count} | Visitor: {visitor_count}",
+                (25, 32),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.75,
+                (255, 255, 255),
+                2
+            )
+            cv2.putText(
+                annotated_frame,
+                self.current_state,
+                (25, 68),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.85,
+                status_color,
+                2
+            )
+        else:
+            annotated_frame = frame
 
         self.emit_status({
             "state": self.current_state,

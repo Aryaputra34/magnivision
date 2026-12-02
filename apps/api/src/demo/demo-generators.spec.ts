@@ -2,6 +2,7 @@ import { createValidator, loadRegistry } from '@zoo-vision/contracts';
 import type { EngineCamera } from '../engine-internal/engine-cameras.service';
 import { DEMO_CAMERAS } from './demo-cameras';
 import {
+  type DemoSlot,
   type DemoState,
   historyMessages,
   liveMessages,
@@ -9,6 +10,7 @@ import {
   type Message,
   newDemoState,
   snapshotPath,
+  toDemoSlot,
 } from './demo-generators';
 import { mulberry32 } from './rng';
 
@@ -18,29 +20,40 @@ const TO = new Date('2026-10-14T00:00:00+07:00');
 const validator = createValidator();
 const registry = loadRegistry();
 
-const cameras: EngineCamera[] = DEMO_CAMERAS.map((c) => ({
-  id: c.id,
-  name: c.name,
-  useCase: c.useCase,
-  version: 1,
-  schemaVersion: registry.useCases.get(c.useCase)?.schemaVersion ?? 1,
-  settings: validator.withDefaults(c.useCase, c.settings) as Record<
-    string,
-    unknown
-  >,
-  sourceUrl: '',
-  targetFps: 5,
-  nxCameraId: null,
-  model: { path: 'demo.onnx', imgsz: 640 },
-}));
-const camera = (useCase: string): EngineCamera => {
-  const found = cameras.find((c) => c.useCase === useCase);
-  if (!found) throw new Error(`no demo camera for ${useCase}`);
+const cameras: EngineCamera[] = DEMO_CAMERAS.map((c) => {
+  const useCases = c.useCases.map((uc) => ({
+    useCase: uc.useCase,
+    version: 1,
+    schemaVersion: registry.useCases.get(uc.useCase)?.schemaVersion ?? 1,
+    targetFps: uc.targetFps ?? 5,
+    settings: validator.withDefaults(uc.useCase, uc.settings) as Record<
+      string,
+      unknown
+    >,
+    model: { path: 'demo.onnx', imgsz: 640 },
+  }));
+  return {
+    id: c.id,
+    name: c.name,
+    sourceUrl: '',
+    streamFps: Math.max(5, ...useCases.map((u) => u.targetFps)),
+    nxCameraId: null,
+    useCases,
+  };
+});
+
+const slots: DemoSlot[] = cameras.flatMap((c) =>
+  c.useCases.map((uc) => toDemoSlot(c.id, uc)),
+);
+
+const slotOf = (useCase: string): DemoSlot => {
+  const found = slots.find((s) => s.useCase === useCase);
+  if (!found) throw new Error(`no demo slot for ${useCase}`);
   return found;
 };
 
-const day = (c: EngineCamera, seed = 42): Message[] =>
-  historyMessages(c, FROM, TO, mulberry32(seed), TZ);
+const day = (s: DemoSlot, seed = 42): Message[] =>
+  historyMessages(s, FROM, TO, mulberry32(seed), TZ);
 
 /** Minutes after local midnight (Asia/Jakarta is UTC+7 all year). */
 const localMinutes = (iso: string): number => {
@@ -49,31 +62,32 @@ const localMinutes = (iso: string): number => {
 };
 
 describe('demo generators', () => {
-  it('one day of history for each demo camera: every message passes validateMessage', () => {
-    for (const c of cameras) {
-      const messages = day(c);
+  it('one day of history for each demo slot: every message passes validateMessage', () => {
+    for (const s of slots) {
+      const messages = day(s);
       expect(messages.length).toBeGreaterThan(100);
       const bad = messages
         .map((m) => ({ m, r: validator.validateMessage(m) }))
         .filter(({ r }) => !r.ok)
         .slice(0, 3)
         .map(
-          ({ m, r }) => `${c.id}: ${JSON.stringify(r)} ${JSON.stringify(m)}`,
+          ({ m, r }) =>
+            `${s.cameraId}/${s.useCase}: ${JSON.stringify(r)} ${JSON.stringify(m)}`,
         );
       expect(bad).toEqual([]);
     }
   });
 
   it('the same seed gives identical messages', () => {
-    for (const c of cameras) {
-      expect(JSON.stringify(day(c, 7))).toBe(JSON.stringify(day(c, 7)));
+    for (const s of slots) {
+      expect(JSON.stringify(day(s, 7))).toBe(JSON.stringify(day(s, 7)));
     }
-    const gate = camera('vehicle_gate');
+    const gate = slotOf('vehicle_gate');
     expect(JSON.stringify(day(gate, 7))).not.toBe(JSON.stringify(day(gate, 8)));
   });
 
   it('vehicle_gate: 1,000–1,400 crossings in a day; most ENTRY crossings before 12:00 local', () => {
-    const crossings = day(camera('vehicle_gate')).filter(
+    const crossings = day(slotOf('vehicle_gate')).filter(
       (m) => m.type === 'vehicle_crossing',
     );
     expect(crossings.length).toBeGreaterThanOrEqual(1000);
@@ -96,8 +110,8 @@ describe('demo generators', () => {
 
   it('every interval_open has its interval_close later, both inside [from, to)', () => {
     let pairs = 0;
-    for (const c of cameras) {
-      const messages = day(c);
+    for (const s of slots) {
+      const messages = day(s);
       const opens = new Map<string, Message>();
       for (const m of messages) {
         if (m.message === 'interval_open') {
@@ -121,7 +135,7 @@ describe('demo generators', () => {
   });
 
   it('a window that cuts a session in two drops it: no open without its close', () => {
-    const table = camera('restaurant_table');
+    const table = slotOf('restaurant_table');
     const from = new Date('2026-10-13T10:00:00+07:00');
     const to = new Date('2026-10-13T12:00:00+07:00');
     const messages = historyMessages(table, from, to, mulberry32(42), TZ);
@@ -139,8 +153,8 @@ describe('demo generators', () => {
   });
 
   it('no message falls outside 08:00–17:00 Asia/Jakarta', () => {
-    for (const c of cameras) {
-      for (const m of day(c)) {
+    for (const s of slots) {
+      for (const m of day(s)) {
         const minutes = localMinutes(m.time as string);
         expect(minutes).toBeGreaterThanOrEqual(8 * 60);
         expect(minutes).toBeLessThanOrEqual(17 * 60);
@@ -149,21 +163,20 @@ describe('demo generators', () => {
   });
 
   it('liveMessages gives nothing on its first call, then each message once, in order, all valid', () => {
-    for (const c of cameras) {
+    for (const s of slots) {
       const state = newDemoState();
       const rng = mulberry32(5);
       const start = new Date('2026-10-14T09:00:00+07:00').getTime();
-      expect(liveMessages(c, new Date(start), state, rng, TZ)).toEqual([]);
+      expect(liveMessages(s, new Date(start), state, rng, TZ)).toEqual([]);
       const seen: Message[] = [];
-      for (let s = 1; s <= 7200; s += 1) {
+      for (let sec = 1; sec <= 7200; sec += 1) {
         seen.push(
-          ...liveMessages(c, new Date(start + s * 1000), state, rng, TZ),
+          ...liveMessages(s, new Date(start + sec * 1000), state, rng, TZ),
         );
       }
       expect(seen.length).toBeGreaterThan(0);
       const invalid = seen.filter((m) => !validator.validateMessage(m).ok);
       expect(invalid.slice(0, 2)).toEqual([]);
-      // each message once: an event by id, an interval message by session and kind, a metric by name and minute
       const keys = seen.map((m) =>
         m.message === 'event'
           ? String(m.id)
@@ -173,7 +186,6 @@ describe('demo generators', () => {
       );
       expect(new Set(keys).size).toBe(seen.length);
       const times = seen.map((m) => new Date(m.time as string).getTime());
-      // events and intervals arrive in time order; a metric's time is its minute start
       const ordered = seen
         .filter((m) => m.message !== 'metric')
         .map((m) => new Date(m.time as string).getTime());
@@ -183,7 +195,6 @@ describe('demo generators', () => {
   });
 
   it('a snapshot lives under its camera and its local day: <camera>/<YYYY-MM-DD>/<eventId>.jpg', () => {
-    // 23:30 UTC is already the next day in Jakarta
     expect(
       snapshotPath(
         'demo_vehicle_gate',
@@ -196,29 +207,58 @@ describe('demo generators', () => {
     );
   });
 
-  it('liveStatusFields(...).live passes validateLive for each use case', () => {
+  it('liveStatusFields(...).useCases[uc].live passes validateLive for each camera and use case', () => {
     for (const c of cameras) {
-      const state = newDemoState();
-      const rng = mulberry32(5);
+      const statesByUc = new Map<string, DemoState>();
       const start = new Date('2026-10-14T09:00:00+07:00').getTime();
       let now = new Date(start);
-      for (let s = 0; s <= 5400; s += 1) {
-        now = new Date(start + s * 1000);
-        liveMessages(c, now, state, rng, TZ);
+      for (const uc of c.useCases) {
+        const state = newDemoState();
+        const rng = mulberry32(5);
+        for (let sec = 0; sec <= 5400; sec += 1) {
+          now = new Date(start + sec * 1000);
+          liveMessages(toDemoSlot(c.id, uc), now, state, rng, TZ);
+        }
+        statesByUc.set(uc.useCase, state);
       }
-      const fields = liveStatusFields(c, state, 'a'.repeat(32), now);
+      const fields = liveStatusFields(
+        c,
+        (uc) => statesByUc.get(uc) ?? newDemoState(),
+        'a'.repeat(32),
+        now,
+      );
 
       expect(fields).toMatchObject({
         state: 'running',
         fps: '5.0',
-        appliedVersion: '1',
         engineGroup: 'demo',
-        useCase: c.useCase,
         restarts: '0',
       });
-      const live = JSON.parse(fields.live) as unknown;
-      expect(validator.validateLive(c.useCase, live)).toEqual({ ok: true });
-      expect(Object.keys(live as object).length).toBeGreaterThan(0);
+      const parsed = JSON.parse(fields.useCases) as Record<
+        string,
+        {
+          state: string;
+          fps: number;
+          appliedVersion: number;
+          configError: null;
+          live: Record<string, unknown>;
+        }
+      >;
+      expect(Object.keys(parsed).sort()).toEqual(
+        c.useCases.map((u) => u.useCase).sort(),
+      );
+      for (const uc of c.useCases) {
+        expect(parsed[uc.useCase]).toMatchObject({
+          state: 'running',
+          fps: uc.targetFps,
+          appliedVersion: 1,
+          configError: null,
+        });
+        expect(
+          validator.validateLive(uc.useCase, parsed[uc.useCase].live),
+        ).toEqual({ ok: true });
+        expect(Object.keys(parsed[uc.useCase].live).length).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -226,9 +266,8 @@ describe('demo generators', () => {
     const at = (iso: string) => new Date(iso).getTime();
     type Sent = { tick: number; msg: Message };
 
-    /** Calls liveMessages every 5 s from `from` to `to` (inclusive), like the feed's loop. */
     function drive(
-      c: EngineCamera,
+      s: DemoSlot,
       state: DemoState,
       rng: () => number,
       from: number,
@@ -236,14 +275,14 @@ describe('demo generators', () => {
       sent: Sent[],
       opts: {
         silent?: [number, number][];
-        cameraAt?: (ms: number) => EngineCamera;
+        slotAt?: (ms: number) => DemoSlot;
       } = {},
     ): void {
       for (let t = from; t <= to; t += 5_000) {
         const silent = (opts.silent ?? []).some(([a, b]) => t >= a && t < b);
-        const camera = opts.cameraAt?.(t) ?? c;
+        const current = opts.slotAt?.(t) ?? s;
         for (const msg of liveMessages(
-          camera,
+          current,
           new Date(t),
           state,
           rng,
@@ -255,7 +294,6 @@ describe('demo generators', () => {
       }
     }
 
-    /** Closes whose open was never sent before them. */
     const orphanCloses = (sent: Sent[]): string[] => {
       const opened = new Set<string>();
       const bad: string[] = [];
@@ -272,7 +310,7 @@ describe('demo generators', () => {
       }
       return bad;
     };
-    /** Opens that were sent and never closed. */
+
     const leftOpen = (sent: Sent[]): string[] => {
       const open = new Set<string>();
       for (const { msg } of sent) {
@@ -287,10 +325,10 @@ describe('demo generators', () => {
 
     it('started at midday: no interval_close for an open that was never sent', () => {
       for (const useCase of withIntervals) {
-        const c = camera(useCase);
+        const s = slotOf(useCase);
         const sent: Sent[] = [];
         drive(
-          c,
+          s,
           newDemoState(),
           mulberry32(5),
           at('2026-10-14T12:00:00+07:00'),
@@ -305,14 +343,14 @@ describe('demo generators', () => {
     });
 
     it('a silence ends the open intervals (engine_stop) at its start and drops what falls inside it', () => {
-      const c = camera('restaurant_table');
+      const s = slotOf('restaurant_table');
       const sent: Sent[] = [];
       const silence: [number, number][] = [
         [at('2026-10-14T12:30:00+07:00'), at('2026-10-14T12:33:00+07:00')],
         [at('2026-10-14T13:10:00+07:00'), at('2026-10-14T13:12:00+07:00')],
       ];
       drive(
-        c,
+        s,
         newDemoState(),
         mulberry32(5),
         at('2026-10-14T12:00:00+07:00'),
@@ -325,11 +363,9 @@ describe('demo generators', () => {
       const stops = sent.filter(({ msg }) => msg.endReason === 'engine_stop');
       expect(stops.length).toBeGreaterThan(0);
       for (const { tick, msg } of stops) {
-        // sent in the first silent tick, stamped at the last tick the camera was alive
         expect(silence.some(([a]) => tick === a)).toBe(true);
         expect(new Date(msg.time as string).getTime()).toBeLessThan(tick);
       }
-      // nothing at all is sent while it is silent, apart from those closes
       const inside = sent.filter(({ tick }) =>
         silence.some(([a, b]) => tick >= a && tick < b),
       );
@@ -339,17 +375,16 @@ describe('demo generators', () => {
     });
 
     it('a new local day closes what the old plan left open, at the last tick the camera was alive', () => {
-      const c = camera('restaurant_table');
+      const s = slotOf('restaurant_table');
       const state = newDemoState();
       const rng = mulberry32(5);
       const sent: Sent[] = [];
       const lastAlive = at('2026-10-14T12:00:00+07:00');
-      drive(c, state, rng, at('2026-10-14T09:00:00+07:00'), lastAlive, sent);
+      drive(s, state, rng, at('2026-10-14T09:00:00+07:00'), lastAlive, sent);
       expect(state.open.size).toBeGreaterThan(0);
 
-      // the laptop slept overnight
       drive(
-        c,
+        s,
         state,
         rng,
         at('2026-10-15T09:00:00+07:00'),
@@ -369,41 +404,47 @@ describe('demo generators', () => {
       expect(state.open.size).toBe(0);
     });
 
-    it('a whole opening day leaves nothing open at 17:00, for every use case', () => {
-      for (const c of cameras) {
+    it('a whole opening day leaves nothing open at 17:00, for every slot', () => {
+      for (const s of slots) {
         const sent: Sent[] = [];
         drive(
-          c,
+          s,
           newDemoState(),
           mulberry32(9),
           at('2026-10-14T07:59:00+07:00'),
           at('2026-10-14T17:05:00+07:00'),
           sent,
         );
-        expect({ id: c.id, orphans: orphanCloses(sent) }).toEqual({
-          id: c.id,
+        expect({
+          id: `${s.cameraId}/${s.useCase}`,
+          orphans: orphanCloses(sent),
+        }).toEqual({
+          id: `${s.cameraId}/${s.useCase}`,
           orphans: [],
         });
-        expect({ id: c.id, open: leftOpen(sent) }).toEqual({
-          id: c.id,
+        expect({
+          id: `${s.cameraId}/${s.useCase}`,
+          open: leftOpen(sent),
+        }).toEqual({
+          id: `${s.cameraId}/${s.useCase}`,
           open: [],
         });
       }
     });
 
-    it('configVersion and schemaVersion follow the camera as it is when a message is sent', () => {
-      const c = camera('vehicle_gate');
+    it('configVersion and schemaVersion follow the slot as it is when a message is sent', () => {
+      const s = slotOf('vehicle_gate');
       const switchAt = at('2026-10-14T10:00:00+07:00');
-      const v2: EngineCamera = { ...c, version: 2, schemaVersion: 1 };
+      const v2: DemoSlot = { ...s, version: 2, schemaVersion: 1 };
       const sent: Sent[] = [];
       drive(
-        c,
+        s,
         newDemoState(),
         mulberry32(5),
         at('2026-10-14T09:00:00+07:00'),
         at('2026-10-14T11:00:00+07:00'),
         sent,
-        { cameraAt: (t) => (t >= switchAt ? v2 : c) },
+        { slotAt: (t) => (t >= switchAt ? v2 : s) },
       );
 
       const before = sent.filter(({ tick }) => tick < switchAt);

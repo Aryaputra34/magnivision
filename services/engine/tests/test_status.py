@@ -1,7 +1,9 @@
 """StatusPublisher without Redis: a fake client that can fail like a Redis outage."""
 
+import json
 import threading
 import time
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -55,16 +57,28 @@ class FakeRedis:
             return sum(1 for c, _ in self.statuses if c == camera_id)
 
 
+def fake_slot(state="running", fps=4.9, applied_version=3, config_error=None, live=None):
+    pipeline = None if live is False else SimpleNamespace(live=live if live is not None else {"inCount": 1})
+    return SimpleNamespace(
+        state=state,
+        fps=fps,
+        applied_version=applied_version,
+        config_error=config_error,
+        pipeline=pipeline,
+    )
+
+
 class Worker:
     """A running camera whose last frame is always fresh (so every frame round has a new frame to write)."""
 
-    def __init__(self, camera_id, live=None, fps=4.9):
+    def __init__(self, camera_id, live=None, fps=4.9, slots=None):
         self.id, self.state, self.fps, self.restarts = camera_id, "running", fps, 0
-        self.applied_version, self.config_error = 3, None
         self.started_at = time.time() - 60
         self.latest_raw = np.zeros((8, 8, 3), np.uint8)
-        self.config = type("Config", (), {"use_case": "vehicle_gate"})()
-        self.pipeline = type("Pipeline", (), {"live": live if live is not None else {"inCount": 1}})()
+        self.slots = slots if slots is not None else {"vehicle_gate": fake_slot(live=live)}
+
+    def slots_snapshot(self):
+        return dict(self.slots)
 
     @property
     def last_frame_at(self):
@@ -110,11 +124,31 @@ def test_one_bad_worker_does_not_hold_up_the_others(caplog):
     p.publish_status(time.time())
     assert r.written("good") == 1 and r.written("bad") == 0
     [(_, fields)] = [s for s in r.statuses if s[0] == "odd"]
-    assert fields["live"].startswith('{"inCount": "3", "since": "<object object')
+    parsed_ucs = json.loads(fields["useCases"])
+    assert parsed_ucs["vehicle_gate"]["live"]["inCount"] == "3"
+    assert parsed_ucs["vehicle_gate"]["live"]["since"].startswith("<object object")
+    assert "useCase" not in fields and "live" not in fields
     assert "[bad] Could not publish the status" in caplog.text
     assert not p._changed()  # the bad camera is not retried at every tick
     p.publish_status(time.time())  # the next heartbeat tries again, without logging again
     assert r.written("good") == 2 and caplog.text.count("[bad] Could not publish") == 1
+
+
+def test_slot_version_or_error_change_triggers_immediate_republish():
+    r = FakeRedis()
+    w = Worker("cam1", slots={
+        "vehicle_gate": fake_slot(applied_version=1),
+        "cashier_presence": fake_slot(applied_version=1, live={"clerkPresent": True}),
+    })
+    p = StatusPublisher(r, lambda: [w], engine_group="park", boot_id="boot1")
+    p.publish_status(time.time())
+    assert not p._changed()
+    w.slots["cashier_presence"].config_error = "v2 rejected: bad"
+    assert p._changed()
+    p.publish_status(time.time())
+    assert not p._changed()
+    w.slots["vehicle_gate"].applied_version = 2
+    assert p._changed()
 
 
 def test_a_redis_outage_still_reaches_the_guard():

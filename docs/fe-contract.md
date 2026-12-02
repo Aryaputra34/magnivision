@@ -109,6 +109,8 @@ into the request body (or, for settings problems, into the settings: `/model_id`
 | `USERNAME_TAKEN` | 409 | A user with that username exists | Mark the username |
 | `LAST_SUPERADMIN` | 409 | The change would leave no active superadmin | Show `message` |
 | `CAMERA_HAS_DATA` | 409 | The camera has analytics data and cannot be deleted | Offer to disable it instead |
+| `USE_CASE_ALREADY_ATTACHED` | 409 | The use case is already attached to this camera (`POST /cameras` or `POST /cameras/:id/usecases`) | Show that the use case is already installed |
+| `MAX_USE_CASES_REACHED` | 409 | Enabling or attaching exceeds `SiteSettings.maxUseCasesPerCamera` | Show the limit and suggest disabling another use case |
 | `MODEL_IN_USE` | 409 | A camera uses the model | Show which cameras (`message`) |
 | `ACCOUNT_LOCKED` | 423 | Five wrong passwords; `message` says how long | Show `message` |
 | `TOO_LARGE` | 413 | A model upload above `MODEL_UPLOAD_MAX_BYTES` | Show the limit |
@@ -124,10 +126,13 @@ into the request body (or, for settings problems, into the settings: `/model_id`
 
 | Field | What |
 |---|---|
-| `id`, `label`, `schemaVersion` | The use case |
+| `id`, `label`, `description`, `category`, `schemaVersion` | The use case identity and catalog metadata |
+| `defaultFps` | Default inference FPS (`null` for `system`) |
+| `summary` | Array of `{field, label, kind, unit?, toneMap?}` describing key `live` fields rendered on camera cards (`kind`: `counter` \| `gauge` \| `status` \| `text`) |
 | `assignable` | `false` for `system`: it has no settings and cannot be given to a camera |
+| `licensed`, `quota`, `used` | License/quota state (`licensed` is `true` for all assignable use cases until Phase P2A; `quota: null` = unlimited; `used` = count of currently enabled `CameraUseCase` rows) |
 | `settingsSchema` | The camera settings JSON Schema, dereferenced (no `$ref`), with `default`, `x-geometry` and `x-minRole` |
-| `liveSchema` | The shape of `live` in the camera status |
+| `liveSchema` | The shape of `live` inside `status.useCases[useCase]` |
 | `events`, `intervals`, `metrics` | What the use case reports: each event `type` and interval `kind` with its `data` schema, each metric with `label` and `unit` |
 
 **`x-geometry`** marks what the zone editor draws on the camera's still:
@@ -145,29 +150,31 @@ Everything that is not geometry is a threshold form generated from the schema's 
 **`x-minRole`** on a property means only that role and above may change it: show it disabled for lower roles.
 The API enforces it on save (`ROLE_REQUIRED`).
 
-## 6. Config editing
+## 6. Cameras, use cases and config editing
 
-- `GET /api/v1/cameras/:id/config`: the active version `{version, useCase, schemaVersion, note, createdAt, author, settings}`.
-- `GET /api/v1/cameras/:id/config/versions` (MANAGER): the history, newest first, without settings.
-- `GET /api/v1/cameras/:id/config/versions/:version` (MANAGER): one version with `changes`, its differences from
-  the version before (JSON pointers, `before`, `after`).
-- `POST /api/v1/cameras/:id/config` (MANAGER) `{baseVersion, settings, note?, useCase?}`: saves a new version, 201
-  `{version}`. `useCase` may change only for a SUPERADMIN.
-- `POST /api/v1/cameras/:id/config/rollback` (MANAGER) `{baseVersion, version}`: makes an old version the new one,
-  201 `{version}`.
+- `POST /api/v1/cameras` (SUPERADMIN): creates a physical camera with optional initial `useCases?: [{useCase, enabled?, targetFps?, settings, note?}]` (may be empty `[]`). Rejects duplicate use cases (`409 USE_CASE_ALREADY_ATTACHED`) and more than `SiteSettings.maxUseCasesPerCamera` enabled use cases (`409 MAX_USE_CASES_REACHED`).
+- `POST /api/v1/cameras/:id/usecases` (SUPERADMIN) `{useCase, enabled?, targetFps?, settings, note?}`: attaches one use case to the camera, 201 `CameraUseCaseView`.
+- `PATCH /api/v1/cameras/:id/usecases/:useCase` (MANAGER) `{enabled?, targetFps?}`: toggles `enabled` ON/OFF without deleting saved config versions; changing `targetFps` requires SUPERADMIN (`403 ROLE_REQUIRED`). Enabling when already at `SiteSettings.maxUseCasesPerCamera` returns `409 MAX_USE_CASES_REACHED`.
+- `DELETE /api/v1/cameras/:id/usecases/:useCase` (SUPERADMIN): detaches the use case and removes its config versions, 204. Historical `Event`, `Interval` and `Metric` rows remain intact.
+- `GET /api/v1/cameras/:id/usecases/:useCase/config`: the active version `{version, useCase, schemaVersion, note, createdAt, author, settings}`.
+- `GET /api/v1/cameras/:id/usecases/:useCase/config/versions` (MANAGER): the history, newest first, without settings.
+- `GET /api/v1/cameras/:id/usecases/:useCase/config/versions/:version` (MANAGER): one version with `changes`, its differences from the version before (JSON pointers, `before`, `after`).
+- `PUT /api/v1/cameras/:id/usecases/:useCase/config` (MANAGER) `{baseVersion, settings, note?}`: saves a new version, 200 `{version}`.
+- `POST /api/v1/cameras/:id/usecases/:useCase/config/rollback` (MANAGER) `{baseVersion, version}`: makes an old version the new one, 201 `{version}`.
 - `PATCH /api/v1/cameras/:id` (MANAGER): camera fields. A MANAGER may change **`name`, `area` and `enabled`**; any
   other field is `ROLE_REQUIRED`. Stream URLs (`mainStreamUrl`, `subStreamUrl`) are visible, and settable, only to
   SUPERADMIN; they never appear in any other role's response.
 - `recordingPath` is derived and managed by the API; any value sent in create or update payloads is ignored.
 - The camera view (`GET /cameras`, `GET /cameras/:id`, `POST /cameras`, `PATCH /cameras/:id`) includes
+  `useCases: [{id, useCase, enabled, targetFps, activeVersion, createdAt, updatedAt}]` (sorted by `useCase`) and
   `liveUrls: {main, sub | null} | null` (null for `FILE` or disabled cameras, and when the API has no MediaMTX
   configured, as in the demo profile). The frontend uses these URLs directly and never builds MediaMTX paths.
 
-**`baseVersion` and `STALE_VERSION`.** The edit form remembers the version it loaded. On save the API compares it
-with the camera's active version; a mismatch is 409 `STALE_VERSION`: offer to reload, never overwrite silently.
+**`baseVersion` and `STALE_VERSION`.** The edit form remembers the version it loaded for that `(cameraId, useCase)`. On save the API compares it
+with the attachment's `activeVersion`; a mismatch is 409 `STALE_VERSION`: offer to reload, never overwrite silently.
 
-**Saved, then Applied.** A save only stores the version and tells the engine. The engine reports back the version
-it runs, as `appliedVersion`, or says why it refused, as `configError`. From v0.3 the `status` room of the
+**Saved, then Applied.** A save only stores the version and notifies the engine (`cfg:changed {cameraId, useCase, version}`). The engine reports back the version
+it runs inside `status.useCases[useCase].appliedVersion`, or says why it refused in `status.useCases[useCase].configError`. The `status` room of the
 WebSocket (section 12) delivers both every 2 s: Applied when `appliedVersion` equals the saved `version`,
 Rejected when `configError` is set. Without the socket, poll `GET /api/v1/cameras/:id/status` (every second or
 two, for up to a minute) for the same two fields.
@@ -187,8 +194,9 @@ two, for up to a minute) for the same two fields.
 (section 11), for a storage line next to the recording estimate. The camera view's `recording` object gains
 `evidenceRetentionDays`: how many days this camera's kept clips live, `null` for the site default.
 
-`status` is `{state, fps, lastFrameAt, appliedVersion, configError, restarts, live, updatedAt}`; times are epoch
-**milliseconds**. `live` holds the use case's current values and is typed per use case in the types file
+`status` is `{state, fps, lastFrameAt, restarts, updatedAt, useCases}`; times are epoch
+**milliseconds**. `useCases` is a map keyed by use-case id where each entry is
+`{state, fps, appliedVersion, configError, live}`. Each slot's `live` holds the use case's current values and is typed per use case in the types file
 (`vehicle_gate.VehicleGateLive`, `horse_riding.HorseRidingLive`, `cashier_presence.CashierPresenceLive`,
 `restaurant_counter.RestaurantCounterLive`, `restaurant_table.RestaurantTableLive`). Every field is optional.
 
@@ -391,14 +399,14 @@ event rows. Asking for `/api/v1/media/...` is a 404.
 | `GET /media/clips/<eventId>` | `video/mp4`, the recording from `clipBeforeSec` before the event to `clipAfterSec` after it; for a **kept** clip the stored file, with byte ranges |
 | `POST /api/v1/events/<eventId>/evidence` | MANAGER and up: keep this event's clip. 200 `{eventId, status, reason}`; a repeat returns the same row, a `FAILED` or `NO_RECORDING` one is queued again. 404 `NOT_FOUND` for an unknown event, 404 `RECORDING_NOT_AVAILABLE` for an event without a camera |
 | `POST /media/webrtc/<path>/whep` | WHEP session setup for WebRTC live video; forwarded to MediaMTX via Caddy `forward_auth` |
-| `GET /media/debug/:id` | `multipart/x-mixed-replace`, live MJPEG stream with inference boxes, SUPERADMIN only |
+| `GET /media/debug/:cameraId/:useCase` | `multipart/x-mixed-replace`, live MJPEG stream with inference boxes for one attached use case, SUPERADMIN only |
 
 - Live WebRTC playback uses the paths provided in `camera.liveUrls` (`/media/webrtc/<path>/whep`) with WHEP
   (`reader.js`). Any logged-in user can view live video. **Accepted limit:** a playing WebRTC stream survives
   logout until the page closes or the connection drops (MediaMTX manages the WebRTC peer connection).
-- `/media/debug/:id` streams live MJPEG debug frames directly from the engine while open, at up to 15 per second and
+- `/media/debug/:cameraId/:useCase` streams live MJPEG debug frames directly from the engine for that specific use case while open, at up to 15 per second and
   at most 960 px wide (SUPERADMIN only;
-  403 `ROLE_REQUIRED` for other roles). The API refreshes a Redis key every 2 s while the response is streaming,
+  403 `ROLE_REQUIRED` for other roles, 404 `NOT_FOUND` if the camera or use-case attachment does not exist). The API refreshes `cam:<cameraId>:debug:<useCase>` in Redis every 2 s while the response is streaming,
   and the engine stops JPEG encoding within 5 s after the viewer disconnects.
 - A clip is **404 `RECORDING_NOT_AVAILABLE`** when the camera has no recording path, recording is off, the
   recording has been deleted (retention), or the playback server is not there. Show "recording not available". An
@@ -538,6 +546,18 @@ as `audit.notice` (`AuditNotice` in the types file). Show a toast; `auditId` is 
 MANAGER and SUPERADMIN sockets are in `managers`: a USER never receives it.
 
 ## 14. Changelog
+
+### v0.7 (Phase P1A — Multi-UseCase per Camera)
+
+- **Breaking:** `CameraView` removes top-level `useCase` and `activeVersion`, replacing them with `useCases: CameraUseCaseView[]` (`{id, useCase, enabled, targetFps, activeVersion, createdAt, updatedAt}`).
+- **Breaking:** `POST /api/v1/cameras` replaces top-level `useCase`/`settings`/`note` with optional `useCases?: AttachCameraUseCaseDto[]`.
+- **Breaking:** Config endpoints move from `/api/v1/cameras/:id/config*` to `/api/v1/cameras/:id/usecases/:useCase/config*` (`GET`, `PUT` 200, `GET /versions`, `GET /versions/:version`, `POST /rollback`).
+- **Breaking:** Debug stream moves from `GET /media/debug/:id` to `GET /media/debug/:cameraId/:useCase` (Redis key `cam:{id}:debug:{useCase}`, pub/sub `cam:{id}:debugframes:{useCase}`).
+- **Breaking:** `CameraStatus` (REST `/camera-status`, `/cameras/:id/status`, and WS `status.snapshot`) replaces top-level `appliedVersion`, `configError`, `live` with `useCases: Record<string, {state, fps, appliedVersion, configError, live}>`.
+- New: `POST /api/v1/cameras/:id/usecases` (SUPERADMIN), `PATCH /api/v1/cameras/:id/usecases/:useCase` (MANAGER for `enabled`, SUPERADMIN for `targetFps`), `DELETE /api/v1/cameras/:id/usecases/:useCase` (SUPERADMIN).
+- New: `SiteSettings.maxUseCasesPerCamera` (default `4`, soft limit, range `1..16`), plus error codes `USE_CASE_ALREADY_ATTACHED` (409) and `MAX_USE_CASES_REACHED` (409).
+- `GET /api/v1/usecases` adds `description`, `category`, `defaultFps`, `summary[]`, `licensed`, `quota`, and `used`.
+- New migration `p1a_multi_usecase` (`CameraUseCase`, `CameraUseCaseConfigVersion`, `Metric` PK `(cameraId, useCase, name, minute)`, `SiteSettings.maxUseCasesPerCamera`, `Event`/`Interval` composite indexes).
 
 ### v0.6
 

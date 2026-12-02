@@ -68,6 +68,13 @@ export class SiteBrandingDto {
 export class SiteSettingsDto extends SiteBrandingDto {
   @ApiProperty({ example: 'Asia/Jakarta', description: 'IANA zone' })
   timeZone!: string;
+  @ApiProperty({
+    type: Number,
+    minimum: 1,
+    maximum: 16,
+    description: 'Maximum enabled use cases per camera (soft limit)',
+  })
+  maxUseCasesPerCamera!: number;
   @ApiProperty(DAYS) recordingRetentionDays!: number;
   @ApiProperty(DAYS) snapshotRetentionDays!: number;
   @ApiProperty(DAYS) auditSnapshotRetentionDays!: number;
@@ -103,6 +110,18 @@ export class UpdateSiteSettingsDto {
   @Optional()
   @IsTimeZone()
   timeZone?: string;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: 1,
+    maximum: 16,
+    description: 'Maximum enabled use cases per camera (soft limit)',
+  })
+  @Optional()
+  @IsInt()
+  @Min(1)
+  @Max(16)
+  maxUseCasesPerCamera?: number;
 
   @ApiPropertyOptional(DAYS)
   @Optional()

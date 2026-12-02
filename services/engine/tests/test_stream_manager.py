@@ -315,3 +315,11 @@ def test_a_file_without_a_usable_frame_rate_plays_at_25_fps(virtual_time, report
 
 def test_a_network_stream_is_not_paced(virtual_time):
     assert _play("rtsp://10.0.0.5/main", virtual_time) > 100  # read as fast as it comes (here: every 5 ms yield)
+
+
+def test_set_target_fps_updates_interval_in_place():
+    mgr = StreamManager("rtsp://10.0.0.5/main", "cam_x", target_fps=5)
+    assert mgr.target_fps == 5 and mgr.frame_interval == pytest.approx(0.2)
+    mgr.set_target_fps(10)
+    assert mgr.target_fps == 10 and mgr.frame_interval == pytest.approx(0.1)
+

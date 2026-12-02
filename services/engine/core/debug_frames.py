@@ -1,4 +1,4 @@
-"""Encodes and publishes annotated debug JPEG frames when a viewer is watching."""
+"""Encodes and publishes annotated debug JPEG frames per (camera, useCase) when a viewer is watching."""
 
 import logging
 import threading
@@ -6,30 +6,31 @@ import time
 from typing import Any, Callable
 
 import cv2
-import redis
 
 from core.base_pipeline import BasePipeline
 
 logger = logging.getLogger("DebugPublisher")
 
-# Capped by the camera's own processing rate; ~3 ms and ~110 KB per 960 px JPEG on the dev laptop, so 15 fps costs
+# Capped by the slot's own processing rate; ~3 ms and ~110 KB per 960 px JPEG on the dev laptop, so 15 fps costs
 # ~4% of a core and ~14 Mbit/s per viewer (a troubleshooting view, not the everyday one)
 DEBUG_MAX_FPS = 15
 
+SlotKey = tuple[str, str]  # (camera_id, use_case)
+
 
 class DebugPublisher(threading.Thread):
-    """Background thread that publishes debug MJPEG frames for cameras with active viewers.
+    """Background thread that publishes debug MJPEG frames for camera use-case slots with active viewers.
 
-    Once a second, checks if `cam:{id}:debug` exists in Redis for each camera.
-    For any camera where the key exists, encodes `latest_frame()` at up to DEBUG_MAX_FPS (15) per second
-    scaled to at most 960 px wide at JPEG quality 70, and publishes the bytes to
-    `cam:{id}:debugframes`. If the key does not exist, no frames are encoded.
+    Once a second, checks if `cam:{id}:debug:{useCase}` exists in Redis for each active `(camera_id, use_case)` slot
+    and toggles `pipeline.debug_active` for draw-on-demand. For any watched slot, encodes `latest_frame()` at up to
+    DEBUG_MAX_FPS (15) per second scaled to at most 960 px wide at JPEG quality 70, and publishes the bytes to
+    `cam:{id}:debugframes:{useCase}`. If the key does not exist, no frames are encoded.
     """
 
     def __init__(
         self,
         redis_client: Any,
-        pipelines: Callable[[], dict[str, BasePipeline]],
+        pipelines: Callable[[], dict[SlotKey, BasePipeline]],
         clock: Callable[[], float] = time.monotonic,
     ):
         super().__init__(name="debug-publisher", daemon=True)
@@ -37,10 +38,10 @@ class DebugPublisher(threading.Thread):
         self.pipelines = pipelines
         self.clock = clock
         self._stop_event = threading.Event()
-        self._watched_cameras: set[str] = set()
+        self._watched: set[SlotKey] = set()
         self._last_check_time = -1.0
-        self._last_encoded_frame_at: dict[str, float] = {}
-        self._last_publish_time: dict[str, float] = {}
+        self._last_encoded_frame_at: dict[SlotKey, float] = {}
+        self._last_publish_time: dict[SlotKey, float] = {}
         self._last_error_log = 0.0
 
     def stop(self, timeout: float = 2.0) -> None:
@@ -53,43 +54,58 @@ class DebugPublisher(threading.Thread):
         while not self._stop_event.is_set():
             now = self.clock()
 
-            # 1. Once a second, pipeline EXISTS cam:{id}:debug for every camera
+            # 1. Once a second, pipeline EXISTS cam:{id}:debug:{useCase} for every active slot
             if now - self._last_check_time >= 1.0:
                 self._last_check_time = now
                 try:
                     current_pipelines = self.pipelines()
                     if current_pipelines:
                         pipe = self.redis.pipeline()
-                        cam_ids = list(current_pipelines.keys())
-                        for cid in cam_ids:
-                            pipe.exists(f"cam:{cid}:debug")
+                        slot_keys = list(current_pipelines.keys())
+                        for cid, uc in slot_keys:
+                            pipe.exists(f"cam:{cid}:debug:{uc}")
                         results = pipe.execute()
-                        self._watched_cameras = {cid for cid, res in zip(cam_ids, results) if res}
+                        self._watched = {key for key, res in zip(slot_keys, results) if res}
                     else:
-                        self._watched_cameras = set()
+                        self._watched = set()
+
+                    for key, pipe_obj in current_pipelines.items():
+                        if hasattr(pipe_obj, "debug_active"):
+                            pipe_obj.debug_active = key in self._watched
+
+                    # Prune tracking dicts for detached slots
+                    self._last_encoded_frame_at = {
+                        k: v for k, v in self._last_encoded_frame_at.items() if k in current_pipelines
+                    }
+                    self._last_publish_time = {
+                        k: v for k, v in self._last_publish_time.items() if k in current_pipelines
+                    }
                 except Exception as e:
                     now_mono = time.monotonic()
                     if now_mono - self._last_error_log >= 60.0:
                         self._last_error_log = now_mono
                         logger.warning("DebugPublisher key check failed: %s", e)
 
-            # 2. For each watched camera, publish latest_frame() at most DEBUG_MAX_FPS per second, when last_frame_at changed
-            if self._watched_cameras:
+            # 2. For each watched slot, publish latest_frame() at most DEBUG_MAX_FPS per second when a new frame exists
+            if self._watched:
                 try:
                     current_pipelines = self.pipelines()
                 except Exception:
                     current_pipelines = {}
 
-                for cid in list(self._watched_cameras):
-                    pipe_obj = current_pipelines.get(cid)
+                for key in list(self._watched):
+                    cid, uc = key
+                    pipe_obj = current_pipelines.get(key)
                     if pipe_obj is None:
                         continue
 
-                    if now - self._last_publish_time.get(cid, 0.0) < 1.0 / DEBUG_MAX_FPS:
+                    if now - self._last_publish_time.get(key, 0.0) < 1.0 / DEBUG_MAX_FPS:
                         continue
 
-                    last_frame_at = getattr(pipe_obj, "last_frame_at", 0.0)
-                    if last_frame_at == self._last_encoded_frame_at.get(cid) or last_frame_at == 0.0:
+                    frame_at = getattr(pipe_obj, "last_annotated_at", None)
+                    if frame_at is None:
+                        frame_at = getattr(pipe_obj, "last_frame_at", 0.0)
+                    if frame_at == self._last_encoded_frame_at.get(key) or frame_at == 0.0:
                         continue
 
                     frame = pipe_obj.latest_frame()
@@ -113,13 +129,13 @@ class DebugPublisher(threading.Thread):
                         )
                         if success:
                             jpeg_bytes = buf.tobytes()
-                            self.redis.publish(f"cam:{cid}:debugframes", jpeg_bytes)
-                            self._last_encoded_frame_at[cid] = last_frame_at
-                            self._last_publish_time[cid] = now
+                            self.redis.publish(f"cam:{cid}:debugframes:{uc}", jpeg_bytes)
+                            self._last_encoded_frame_at[key] = frame_at
+                            self._last_publish_time[key] = now
                     except Exception as e:
                         now_mono = time.monotonic()
                         if now_mono - self._last_error_log >= 60.0:
                             self._last_error_log = now_mono
-                            logger.warning("DebugPublisher frame publish failed for %s: %s", cid, e)
+                            logger.warning("DebugPublisher frame publish failed for %s/%s: %s", cid, uc, e)
 
             self._stop_event.wait(0.02)

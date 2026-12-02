@@ -16,7 +16,7 @@ type Cfg = {
   changes: { path: string }[];
 };
 
-describe('camera config versions', () => {
+describe('camera use-case config versions', () => {
   let app: INestApplication<App>;
   let manager: string;
   let superadmin: string;
@@ -40,10 +40,15 @@ describe('camera config versions', () => {
       .send({
         id: 'cam_test_01',
         name: 'Cashier 1',
-        useCase: 'cashier_presence',
         sourceType: 'RTSP',
         mainStreamUrl: 'rtsp://10.1.2.3/main',
-        settings,
+        useCases: [
+          { useCase: 'cashier_presence', settings },
+          {
+            useCase: 'vehicle_gate',
+            settings: validSettings('vehicle_gate'),
+          },
+        ],
       })
       .expect(201);
   });
@@ -53,19 +58,26 @@ describe('camera config versions', () => {
   });
 
   const http = () => request(app.getHttpServer());
-  const save = (cookie: string, payload: Json) =>
+  const save = (cookie: string, payload: Json, useCase = 'cashier_presence') =>
     http()
-      .post('/api/v1/cameras/cam_test_01/config')
+      .put(`/api/v1/cameras/cam_test_01/usecases/${useCase}/config`)
       .set('Cookie', cookie)
       .send(payload);
-  const get = (cookie: string, path = '') =>
+  const get = (cookie: string, path = '', useCase = 'cashier_presence') =>
     http()
-      .get(`/api/v1/cameras/cam_test_01/config${path}`)
+      .get(`/api/v1/cameras/cam_test_01/usecases/${useCase}/config${path}`)
       .set('Cookie', cookie);
-  const versionCount = async () =>
-    (await ownerQuery('SELECT * FROM "CameraConfigVersion"')).length;
+  const versionCount = async (useCase = 'cashier_presence') =>
+    (
+      await ownerQuery(
+        `SELECT v.* FROM "CameraUseCaseConfigVersion" v
+         JOIN "CameraUseCase" cuc ON cuc.id = v."cameraUseCaseId"
+         WHERE cuc."cameraId" = 'cam_test_01' AND cuc."useCase" = $1`,
+        useCase,
+      )
+    ).length;
 
-  it('MANAGER saves a moved clerk_zone with baseVersion 1 → 201 {version: 2}; GET config returns v2; cfg:changed version 2', async () => {
+  it('MANAGER saves a moved clerk_zone with baseVersion 1 → 200 {version: 2}; GET config returns v2; cfg:changed includes useCase', async () => {
     const messages: string[] = [];
     const sub = new Redis(process.env.REDIS_URL as string);
     sub.on('message', (_c, m: string) => messages.push(m));
@@ -75,7 +87,7 @@ describe('camera config versions', () => {
         baseVersion: 1,
         settings: { ...settings, clerk_zone: movedZone },
         note: 'moved',
-      }).expect(201);
+      }).expect(200);
       expect(res.body).toEqual({ version: 2 });
       const cfg = (await get(manager).expect(200)).body as Cfg;
       expect(cfg).toMatchObject({
@@ -88,10 +100,14 @@ describe('camera config versions', () => {
       expect(cfg.schemaVersion).toBeGreaterThanOrEqual(1);
       expect(cfg).not.toHaveProperty('authorId');
       expect(cfg.author).not.toHaveProperty('id');
+      // Sibling use case on same camera stays independently at v1
+      expect(await versionCount('vehicle_gate')).toBe(1);
       for (let i = 0; i < 100 && messages.length < 1; i++) {
         await new Promise((r) => setTimeout(r, 20));
       }
-      expect(messages).toContain('{"cameraId":"cam_test_01","version":2}');
+      expect(messages).toContain(
+        '{"cameraId":"cam_test_01","useCase":"cashier_presence","version":2}',
+      );
     } finally {
       await sub.quit();
     }
@@ -108,21 +124,13 @@ describe('camera config versions', () => {
     await save(manager, {
       baseVersion: 1,
       settings: { ...settings, clerk_zone: movedZone },
-    }).expect(201);
+    }).expect(200);
     const res = await save(manager, { baseVersion: 1, settings }).expect(409);
     expect((res.body as Json).message).toContain('2');
     expect(await versionCount()).toBe(2);
   });
 
-  it('the stale baseVersion check comes before the use-case check', async () => {
-    await save(manager, {
-      baseVersion: 7,
-      useCase: 'vehicle_gate',
-      settings,
-    }).expect(409);
-  });
-
-  it('two saves with the same baseVersion at once (Promise.all) → one 201 and one 409', async () => {
+  it('two saves with the same baseVersion at once (Promise.all) → one 200 and one 409', async () => {
     const statuses = (
       await Promise.all([
         save(manager, {
@@ -137,11 +145,11 @@ describe('camera config versions', () => {
     )
       .map((r) => r.status)
       .sort();
-    expect(statuses).toEqual([201, 409]);
+    expect(statuses).toEqual([200, 409]);
     expect(await versionCount()).toBe(2);
   });
 
-  it('MANAGER changing model_name → 403 ROLE_REQUIRED at /model_name; SUPERADMIN → 201', async () => {
+  it('MANAGER changing model_name → 403 ROLE_REQUIRED at /model_name; SUPERADMIN → 200', async () => {
     const changed = { ...settings, model_name: 'yolo11m.pt' };
     const res = await save(manager, {
       baseVersion: 1,
@@ -152,28 +160,7 @@ describe('camera config versions', () => {
       message: 'Only a superadmin can change: /model_name',
       errors: [{ path: '/model_name', message: 'needs SUPERADMIN' }],
     });
-    await save(superadmin, { baseVersion: 1, settings: changed }).expect(201);
-  });
-
-  it('MANAGER changing useCase → 403; SUPERADMIN to vehicle_gate with valid gate settings → 201 and the camera useCase is vehicle_gate', async () => {
-    const gate = validSettings('vehicle_gate');
-    await save(manager, {
-      baseVersion: 1,
-      useCase: 'vehicle_gate',
-      settings: gate,
-    }).expect(403);
-    await save(superadmin, {
-      baseVersion: 1,
-      useCase: 'vehicle_gate',
-      settings: gate,
-    }).expect(201);
-    const rows = await ownerQuery(
-      'SELECT "useCase", "activeVersion" FROM "Camera"',
-    );
-    expect(rows[0]).toMatchObject({
-      useCase: 'vehicle_gate',
-      activeVersion: 2,
-    });
+    await save(superadmin, { baseVersion: 1, settings: changed }).expect(200);
   });
 
   it('invalid settings → 400 with paths', async () => {
@@ -189,7 +176,9 @@ describe('camera config versions', () => {
   describe('rollback', () => {
     const rollback = (cookie: string, payload: Json) =>
       http()
-        .post('/api/v1/cameras/cam_test_01/config/rollback')
+        .post(
+          '/api/v1/cameras/cam_test_01/usecases/cashier_presence/config/rollback',
+        )
         .set('Cookie', cookie)
         .send(payload);
 
@@ -197,7 +186,7 @@ describe('camera config versions', () => {
       await save(manager, {
         baseVersion: 1,
         settings: { ...settings, clerk_zone: movedZone },
-      }).expect(201);
+      }).expect(200);
       const res = await rollback(manager, {
         baseVersion: 2,
         version: 1,
@@ -213,7 +202,7 @@ describe('camera config versions', () => {
       await save(superadmin, {
         baseVersion: 1,
         settings: { ...settings, model_name: 'yolo11m.pt' },
-      }).expect(201);
+      }).expect(200);
       await rollback(manager, { baseVersion: 2, version: 1 }).expect(403);
       expect(await versionCount()).toBe(2);
     });
@@ -231,7 +220,7 @@ describe('camera config versions', () => {
     await save(manager, {
       baseVersion: 1,
       settings: { ...settings, clerk_zone: movedZone },
-    }).expect(201);
+    }).expect(200);
     const list = (await get(manager, '/versions').expect(200)).body as (Json & {
       author: unknown;
     })[];
@@ -249,7 +238,7 @@ describe('camera config versions', () => {
     await save(manager, {
       baseVersion: 1,
       settings: { ...settings, clerk_zone: movedZone },
-    }).expect(201);
+    }).expect(200);
     const rows = await ownerQuery(
       `SELECT * FROM "AuditLog" WHERE action = 'camera_config.save'`,
     );
@@ -277,7 +266,7 @@ describe('camera config versions', () => {
       return id;
     };
 
-    it('saving model_id of a VALIDATING model → 400 at /model_id; of a READY model → 201', async () => {
+    it('saving model_id of a VALIDATING model → 400 at /model_id; of a READY model → 200', async () => {
       const validating = await insertModel('VALIDATING');
       const res = await save(superadmin, {
         baseVersion: 1,
@@ -297,7 +286,7 @@ describe('camera config versions', () => {
       await save(superadmin, {
         baseVersion: 1,
         settings: { ...settings, model_id: ready },
-      }).expect(201);
+      }).expect(200);
     });
 
     it('creating a camera with the model_id of a non-READY model → 400', async () => {
@@ -308,10 +297,14 @@ describe('camera config versions', () => {
         .send({
           id: 'cam_new',
           name: 'New',
-          useCase: 'cashier_presence',
           sourceType: 'RTSP',
           mainStreamUrl: 'rtsp://10.1.2.3/main',
-          settings: { ...settings, model_id: failed },
+          useCases: [
+            {
+              useCase: 'cashier_presence',
+              settings: { ...settings, model_id: failed },
+            },
+          ],
         })
         .expect(400);
     });
@@ -337,7 +330,7 @@ describe('camera config versions', () => {
       await save(superadmin, {
         baseVersion: 1,
         settings: { ...settings, model_id: ready },
-      }).expect(201);
+      }).expect(200);
       await ownerQuery(
         `UPDATE "AiModel" SET status = 'FAILED' WHERE id = $1`,
         ready,
@@ -345,7 +338,7 @@ describe('camera config versions', () => {
       await save(manager, {
         baseVersion: 2,
         settings: { ...settings, model_id: ready, clerk_zone: movedZone },
-      }).expect(201);
+      }).expect(200);
     });
   });
 });

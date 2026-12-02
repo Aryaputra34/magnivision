@@ -5,6 +5,8 @@ import { ModelsModule } from '../models/models.module';
 import { CameraConfigController } from './camera-config.controller';
 import { CameraStatusController } from './camera-status.controller';
 import { CameraStatusService } from './camera-status.service';
+import { CameraUseCasesController } from './camera-usecases.controller';
+import { CameraUseCasesService } from './camera-usecases.service';
 import { CamerasController } from './cameras.controller';
 import { CamerasService } from './cameras.service';
 import { ConfigNotifier } from './config-notifier';
@@ -15,11 +17,13 @@ import { UrlCipher } from './url-cipher';
   imports: [ModelsModule, MediamtxModule],
   controllers: [
     CamerasController,
+    CameraUseCasesController,
     CameraConfigController,
     CameraStatusController,
   ],
   providers: [
     CamerasService,
+    CameraUseCasesService,
     CameraStatusService,
     ConfigVersionsService,
     ConfigNotifier,
@@ -29,6 +33,12 @@ import { UrlCipher } from './url-cipher';
       useFactory: (env: Env) => new UrlCipher(env.CAMERA_URL_KEY),
     },
   ],
-  exports: [CamerasService, CameraStatusService, ConfigNotifier, UrlCipher],
+  exports: [
+    CamerasService,
+    CameraUseCasesService,
+    CameraStatusService,
+    ConfigNotifier,
+    UrlCipher,
+  ],
 })
 export class CamerasModule {}

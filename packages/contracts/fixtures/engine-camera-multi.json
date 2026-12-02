@@ -1,0 +1,114 @@
+{
+  "camera": {
+    "id": "cam_fixture_multi",
+    "name": "Fixture multi-usecase gate",
+    "sourceType": "RTSP",
+    "mainStreamUrl": "rtsp://fixture:fixturepw@10.1.2.3:554/main",
+    "subStreamUrl": "rtsp://fixture:fixturepw@10.1.2.3:554/sub",
+    "inferenceStream": "SUB",
+    "targetFps": 4,
+    "nxCameraId": "nx-fixture-multi",
+    "useCases": [
+      {
+        "useCase": "vehicle_gate",
+        "targetFps": 6,
+        "settings": {
+          "model_name": "yolo26s.onnx",
+          "imgsz": [384, 640],
+          "tripwire": {
+            "start": [0.76, 0.58],
+            "end": [0.05, 0.43]
+          },
+          "roi_polygon": [
+            [0, 0.15],
+            [0.83, 0.15],
+            [0.8, 1],
+            [0, 1]
+          ],
+          "confidence_threshold": 0.35
+        }
+      },
+      {
+        "useCase": "cashier_presence",
+        "targetFps": 2,
+        "settings": {
+          "model_name": "yolo11s.onnx",
+          "clerk_zone": [
+            [0.33, 0.46],
+            [0.72, 0.46],
+            [0.72, 1],
+            [0.33, 1]
+          ]
+        }
+      }
+    ]
+  },
+  "engineCamera": {
+    "id": "cam_fixture_multi",
+    "name": "Fixture multi-usecase gate",
+    "sourceUrl": "rtsp://fixture:fixturepw@10.1.2.3:554/sub",
+    "streamFps": 6,
+    "nxCameraId": "nx-fixture-multi",
+    "useCases": [
+      {
+        "useCase": "cashier_presence",
+        "version": 1,
+        "schemaVersion": 1,
+        "targetFps": 2,
+        "settings": {
+          "model_name": "yolo11s.onnx",
+          "imgsz": 640,
+          "confidence_threshold": 0.22,
+          "clerk_zone": [
+            [0.33, 0.46],
+            [0.72, 0.46],
+            [0.72, 1],
+            [0.33, 1]
+          ],
+          "absence_alert_timeout_sec": 10,
+          "min_waiting_confirm_sec": 3,
+          "visitor_waiting_alert_timeout_sec": 5,
+          "debounce_alert_sec": 30
+        },
+        "model": {
+          "path": "yolo11s.onnx",
+          "imgsz": 640
+        }
+      },
+      {
+        "useCase": "vehicle_gate",
+        "version": 1,
+        "schemaVersion": 1,
+        "targetFps": 6,
+        "settings": {
+          "model_name": "yolo26s.onnx",
+          "imgsz": [384, 640],
+          "tripwire": {
+            "start": [0.76, 0.58],
+            "end": [0.05, 0.43]
+          },
+          "roi_polygon": [
+            [0, 0.15],
+            [0.83, 0.15],
+            [0.8, 1],
+            [0, 1]
+          ],
+          "confidence_threshold": 0.35,
+          "track_activation_thresh": 0.25,
+          "lost_track_buffer": 75,
+          "matching_thresh": 0.7,
+          "frame_rate": 15,
+          "anpr": {
+            "enabled": true,
+            "model_path": "models/license_plate_detector.onnx",
+            "min_plate_confidence": 0.25
+          }
+        },
+        "model": {
+          "path": "yolo26s.onnx",
+          "imgsz": [384, 640]
+        }
+      }
+    ]
+  }
+}

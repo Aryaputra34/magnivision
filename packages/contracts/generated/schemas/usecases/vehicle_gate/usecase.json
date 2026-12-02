@@ -1,4 +1,19 @@
 {
   "label": "Vehicle gate",
-  "schemaVersion": 1
+  "description": "Count vehicles crossing the gate tripwire and read license plates (ANPR).",
+  "category": "traffic",
+  "schemaVersion": 1,
+  "defaultFps": 5,
+  "summary": [
+    {
+      "field": "inCount",
+      "label": "In",
+      "kind": "counter"
+    },
+    {
+      "field": "outCount",
+      "label": "Out",
+      "kind": "counter"
+    }
+  ]
 }

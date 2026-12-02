@@ -413,6 +413,7 @@ describe('GET /api/v1/exports/*.csv', () => {
     let lineCount = 0;
     let tail = '';
     let first = '';
+    let prevTail = '';
     await new Promise<void>((resolve, reject) => {
       http
         .get(
@@ -422,12 +423,14 @@ describe('GET /api/v1/exports/*.csv', () => {
             res.setEncoding('utf8');
             res.on('data', (chunk: string) => {
               if (!first) first = chunk.slice(0, 200);
+              const combined = prevTail + chunk;
               for (
-                let i = chunk.indexOf('\r\n');
+                let i = combined.indexOf('\r\n');
                 i >= 0;
-                i = chunk.indexOf('\r\n', i + 2)
+                i = combined.indexOf('\r\n', i + 2)
               )
                 lineCount++;
+              prevTail = combined.endsWith('\r') ? '\r' : '';
               tail = (tail + chunk).slice(-300);
             });
             res.on('end', resolve);

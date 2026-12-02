@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import Redis from 'ioredis';
 import { REDIS } from '../redis/redis.module';
-import type { CameraStatusDto } from './dto/camera-status.dto';
+import type {
+  CameraStatusDto,
+  CameraUseCaseStatusDto,
+} from './dto/camera-status.dto';
 
 /** What the engine publishes in the hash `cam:{id}:status`, parsed. */
 export type CameraStatus = CameraStatusDto;
@@ -9,22 +12,82 @@ export type CameraStatus = CameraStatusDto;
 export const statusKey = (id: string) => `cam:${id}:status`;
 export const frameKey = (id: string) => `cam:${id}:frame`;
 
-const num = (value: string | undefined): number => {
+const num = (value: unknown): number => {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
 };
-const numOrNull = (value: string | undefined): number | null =>
-  value === undefined || value === '' ? null : num(value);
 
-function parseLive(raw: string | undefined): Record<string, unknown> {
+const numOrNull = (value: unknown): number | null => {
+  if (value === undefined || value === null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
+const intOrNull = (value: unknown): number | null => {
+  const n = numOrNull(value);
+  return n === null ? null : Math.trunc(n);
+};
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
+function parseLive(raw: unknown): Record<string, unknown> {
+  if (isPlainObject(raw)) return raw;
+  if (typeof raw !== 'string') return {};
   try {
-    const value: unknown = JSON.parse(raw ?? '{}');
-    return value !== null && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : {};
+    const value: unknown = JSON.parse(raw);
+    return isPlainObject(value) ? value : {};
   } catch {
     return {};
   }
+}
+
+function parseSlot(raw: unknown): CameraUseCaseStatusDto | null {
+  if (!isPlainObject(raw)) return null;
+  return {
+    state: typeof raw.state === 'string' && raw.state ? raw.state : 'starting',
+    fps: num(raw.fps),
+    appliedVersion: intOrNull(raw.appliedVersion),
+    configError:
+      typeof raw.configError === 'string' && raw.configError
+        ? raw.configError
+        : null,
+    live: parseLive(raw.live),
+  };
+}
+
+function parseUseCases(
+  hash: Record<string, string>,
+): Record<string, CameraUseCaseStatusDto> {
+  if (hash.useCases !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(hash.useCases);
+      if (!isPlainObject(parsed)) return {};
+      const out: Record<string, CameraUseCaseStatusDto> = {};
+      for (const [id, raw] of Object.entries(parsed)) {
+        const slot = parseSlot(raw);
+        if (slot) out[id] = slot;
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  // Defensive fallback for legacy single-use-case engine hashes during P1A -> P1B rollout.
+  if (hash.useCase) {
+    return {
+      [hash.useCase]: {
+        state: hash.state ?? 'starting',
+        fps: num(hash.fps),
+        appliedVersion: intOrNull(hash.appliedVersion),
+        configError: hash.configError ? hash.configError : null,
+        live: parseLive(hash.live),
+      },
+    };
+  }
+
+  return {};
 }
 
 /** Parses a status hash, or returns null for a missing key (HGETALL gives {}). */
@@ -34,11 +97,9 @@ function parseStatus(hash: Record<string, string>): CameraStatus | null {
     state: hash.state ?? 'starting',
     fps: num(hash.fps),
     lastFrameAt: numOrNull(hash.lastFrameAt),
-    appliedVersion: numOrNull(hash.appliedVersion),
-    configError: hash.configError ? hash.configError : null,
     restarts: num(hash.restarts),
-    live: parseLive(hash.live),
     updatedAt: num(hash.updatedAt),
+    useCases: parseUseCases(hash),
   };
 }
 

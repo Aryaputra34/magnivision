@@ -403,7 +403,7 @@ export class IngestService {
       INSERT INTO "Metric" ("cameraId", "useCase", "name", "minute", "value")
       VALUES (${m.cameraId}, ${m.useCase}, ${m.name}, ${m.time}::timestamptz,
               ${m.value}::double precision)
-      ON CONFLICT ("cameraId", "name", "minute") DO UPDATE SET "value" = EXCLUDED."value"`;
+      ON CONFLICT ("cameraId", "useCase", "name", "minute") DO UPDATE SET "value" = EXCLUDED."value"`;
     changes.wrote('metric', m);
     return undefined;
   }

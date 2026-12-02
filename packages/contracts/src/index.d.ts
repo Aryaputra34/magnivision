@@ -5,9 +5,26 @@ export type ValidationResult = { ok: true } | { ok: false; errors: ValidationErr
 
 export type JsonSchema = Record<string, unknown>;
 
+export type UseCaseSummaryKind = 'counter' | 'gauge' | 'status' | 'text';
+export type UseCaseSummaryTone = 'ok' | 'warning' | 'critical' | 'neutral';
+
+export interface UseCaseSummaryItem {
+  field: string;
+  label: string;
+  kind: UseCaseSummaryKind;
+  unit?: string;
+  toneMap?: Record<string, UseCaseSummaryTone>;
+}
+
 export interface UseCaseContract {
   label: string;
+  description: string;
+  category: string;
   schemaVersion: number;
+  /** Default inference FPS for this use case; null for non-assignable use cases (system). */
+  defaultFps: number | null;
+  /** Key live fields rendered on camera cards in the operational overview. */
+  summary: UseCaseSummaryItem[];
   /** null when the use case cannot be assigned to a camera (system). */
   settings: JsonSchema | null;
   /** What the pipeline reports in `cam:{id}:status` `live`; null for a use case without one. */

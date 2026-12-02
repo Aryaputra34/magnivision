@@ -11,10 +11,28 @@ from core.camera_config import ApiError
 TOKEN = "secret-token-" + "x" * 24
 
 
+def uc_entry(use_case="vehicle_gate", **over):
+    u = {
+        "useCase": use_case,
+        "version": 1,
+        "schemaVersion": 1,
+        "targetFps": 5,
+        "settings": {},
+        "model": {"path": "a.onnx", "imgsz": [640, 480]},
+    }
+    u.update(over)
+    return u
+
+
 def entry(camera_id="cam1", **over):
-    e = {"id": camera_id, "name": "Cam", "useCase": "vehicle_gate", "version": 1, "settings": {},
-         "sourceUrl": "rtsp://admin:s3cret@10.0.0.5/main", "targetFps": 5,
-         "model": {"path": "a.onnx", "imgsz": [640, 480]}, "nxCameraId": None}
+    e = {
+        "id": camera_id,
+        "name": "Cam",
+        "sourceUrl": "rtsp://admin:s3cret@10.0.0.5/main",
+        "streamFps": 5,
+        "nxCameraId": None,
+        "useCases": [uc_entry()],
+    }
     e.update(over)
     return e
 
@@ -64,22 +82,34 @@ def api_server():
 
 
 def test_cameras_sends_the_token_and_group_and_parses_entries(api_server):
-    api_server.serve([entry("cam1"), entry("cam2", nxCameraId="nx-2")])
+    api_server.serve([
+        entry("cam1", streamFps=6, useCases=[uc_entry("vehicle_gate", targetFps=6), uc_entry("cashier_presence", targetFps=2)]),
+        entry("cam2", nxCameraId="nx-2", useCases=[]),
+    ])
     cameras = EngineApi(api_server.url, TOKEN, "park-a").cameras()
     assert [c.id for c in cameras] == ["cam1", "cam2"]
-    assert cameras[0].imgsz == (640, 480) and cameras[1].nx_camera_id == "nx-2"
+    assert cameras[0].stream_fps == 6
+    assert [u.use_case for u in cameras[0].use_cases] == ["vehicle_gate", "cashier_presence"]
+    assert cameras[0].use_cases[0].imgsz == (640, 480)
+    assert cameras[1].nx_camera_id == "nx-2" and cameras[1].use_cases == ()
     [(method, path, headers, _)] = api_server.requests
     assert method == "GET" and path == "/internal/engine/cameras?group=park-a"
     assert headers["Authorization"] == f"Bearer {TOKEN}"
 
 
 def test_a_malformed_entry_is_skipped(api_server, caplog):
-    api_server.serve([entry("cam1"), entry("bad", targetFps=0), "nonsense", entry("cam3")])
+    api_server.serve([
+        entry("cam1"),
+        entry("bad", streamFps=0),
+        entry("dup", useCases=[uc_entry("vehicle_gate"), uc_entry("vehicle_gate")]),
+        "nonsense",
+        entry("cam3"),
+    ])
     with caplog.at_level(logging.WARNING):
         cameras = EngineApi(api_server.url, TOKEN, "g").cameras()
     assert [c.id for c in cameras] == ["cam1", "cam3"]
-    assert cameras.skipped_ids == {"bad"}  # the supervisor leaves that camera's worker as it is
-    assert "bad" in caplog.text
+    assert cameras.skipped_ids == {"bad", "dup"}  # the supervisor leaves those cameras' workers as they are
+    assert "bad" in caplog.text and "dup" in caplog.text
     assert "s3cret" not in caplog.text and "10.0.0.5" not in caplog.text
 
 

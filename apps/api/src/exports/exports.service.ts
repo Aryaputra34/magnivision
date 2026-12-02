@@ -236,7 +236,7 @@ export class ExportsService {
     }
   }
 
-  /** In primary key order (camera, name, minute), so every batch is an index range scan. */
+  /** In primary key order (camera, useCase, name, minute), so every batch is an index range scan. */
   private async *metricBatches(range: Range): AsyncGenerator<unknown[][]> {
     const local = localDateTime(this.settings.timeZone);
     const base = [
@@ -249,8 +249,8 @@ export class ExportsService {
       const where = after
         ? [
             ...base,
-            Prisma.sql`(m."cameraId", m."name", m."minute") >
-              (${after.cameraId}, ${after.name}, ${after.minute.toISOString()}::timestamptz)`,
+            Prisma.sql`(m."cameraId", m."useCase", m."name", m."minute") >
+              (${after.cameraId}, ${after.useCase}, ${after.name}, ${after.minute.toISOString()}::timestamptz)`,
           ]
         : base;
       const rows = await this.prisma.$queryRaw<MetricRow[]>(Prisma.sql`
@@ -258,7 +258,7 @@ export class ExportsService {
           FROM "Metric" m
           JOIN "Camera" c ON c."id" = m."cameraId"
          WHERE ${Prisma.join(where, ' AND ')}
-         ORDER BY m."cameraId", m."name", m."minute"
+         ORDER BY m."cameraId", m."useCase", m."name", m."minute"
          LIMIT ${BATCH}`);
       if (rows.length > 0) {
         yield rows.map((r) => [
@@ -365,7 +365,11 @@ export class ExportsService {
 
     const found = await this.prisma.camera.findMany({
       where: { id: { in: [...cameras] } },
-      select: { id: true, name: true, useCase: true },
+      select: {
+        id: true,
+        name: true,
+        useCases: { select: { useCase: true }, orderBy: { useCase: 'asc' } },
+      },
     });
     const byId = new Map(found.map((c) => [c.id, c]));
     const out = [...rows.values()]
@@ -379,7 +383,9 @@ export class ExportsService {
         const bucketStart = row[0] as string;
         row[0] = local(new Date(bucketStart));
         row[2] = camera?.name ?? null;
-        row[3] = camera?.useCase ?? null;
+        row[3] =
+          range.useCase ??
+          (camera?.useCases.map((u) => u.useCase).join(',') || null);
         return row;
       });
     return { header, rows: out };

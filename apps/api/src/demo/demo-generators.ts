@@ -1,9 +1,24 @@
-import type { EngineCamera } from '../engine-internal/engine-cameras.service';
+import type {
+  EngineCamera,
+  EngineCameraUseCase,
+} from '../engine-internal/engine-cameras.service';
+import { DEMO_GROUP } from './demo-cameras';
 import { between, hex, intBetween, type Rng, weighted } from './rng';
 
 /** A stream message (see packages/contracts/envelope/message.schema.json). */
 export type Message = Record<string, unknown>;
 type Timed = { t: number; msg: Message };
+
+/** One active use-case slot on a camera. */
+export type DemoSlot = EngineCameraUseCase & { cameraId: string };
+
+export const toDemoSlot = (
+  cameraId: string,
+  uc: EngineCameraUseCase,
+): DemoSlot => ({
+  cameraId,
+  ...uc,
+});
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -69,16 +84,16 @@ export function snapshotPath(
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
-const envelope = (camera: EngineCamera, ms: number) => ({
-  cameraId: camera.id,
-  useCase: camera.useCase,
-  schemaVersion: camera.schemaVersion,
-  configVersion: camera.version,
+const envelope = (slot: DemoSlot, ms: number) => ({
+  cameraId: slot.cameraId,
+  useCase: slot.useCase,
+  schemaVersion: slot.schemaVersion,
+  configVersion: slot.version,
   time: iso(ms),
 });
 
 const event = (
-  camera: EngineCamera,
+  slot: DemoSlot,
   rng: Rng,
   ms: number,
   type: string,
@@ -88,7 +103,7 @@ const event = (
   t: ms,
   msg: {
     message: 'event',
-    ...envelope(camera, ms),
+    ...envelope(slot, ms),
     id: `evt_${hex(rng, 32)}`,
     type,
     severity,
@@ -99,7 +114,7 @@ const event = (
 
 /** An interval's open and close messages (the close carries no data: it merges into the open's). */
 function interval(
-  camera: EngineCamera,
+  slot: DemoSlot,
   rng: Rng,
   kind: string,
   subjectId: string | null,
@@ -113,7 +128,7 @@ function interval(
       t: openMs,
       msg: {
         message: 'interval_open',
-        ...envelope(camera, openMs),
+        ...envelope(slot, openMs),
         sessionId,
         kind,
         subjectId,
@@ -124,7 +139,7 @@ function interval(
       t: closeMs,
       msg: {
         message: 'interval_close',
-        ...envelope(camera, closeMs),
+        ...envelope(slot, closeMs),
         sessionId,
         kind,
         endReason: 'ended',
@@ -135,7 +150,7 @@ function interval(
 }
 
 const metric = (
-  camera: EngineCamera,
+  slot: DemoSlot,
   minuteMs: number,
   name: string,
   value: number,
@@ -143,7 +158,7 @@ const metric = (
   t: minuteMs,
   msg: {
     message: 'metric',
-    ...envelope(camera, minuteMs),
+    ...envelope(slot, minuteMs),
     name,
     value,
   },
@@ -158,7 +173,7 @@ const bump = (minutes: number, centreMin: number, widthMin: number) =>
 
 const minutesOfDay = (t: number, dayStart: number) => (t - dayStart) / MINUTE;
 
-function vehicleDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
+function vehicleDay(slot: DemoSlot, dayStart: number, rng: Rng): Timed[] {
   const out: Timed[] = [];
   // hourly weights from 08:00 to 17:00: ENTRY peaks 08–10, EXIT peaks 15–17
   const entry = [4, 4, 2, 1.5, 1, 1, 0.8, 0.5, 0.3];
@@ -177,7 +192,7 @@ function vehicleDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
       .map(() => String.fromCharCode(65 + intBetween(rng, 0, 25)))
       .join('')}`;
     out.push(
-      event(camera, rng, t, 'vehicle_crossing', 'info', {
+      event(slot, rng, t, 'vehicle_crossing', 'info', {
         direction,
         vehicleType: weighted(rng, [
           ['car', 70],
@@ -195,7 +210,7 @@ function vehicleDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
   return out;
 }
 
-function horseDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
+function horseDay(slot: DemoSlot, dayStart: number, rng: Rng): Timed[] {
   const out: Timed[] = [];
   const returns: number[] = [];
   const departures: number[] = [];
@@ -209,11 +224,11 @@ function horseDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
       departures.push(departed);
       returns.push(back);
       out.push(
-        event(camera, rng, departed, 'horse_crossing', 'info', {
+        event(slot, rng, departed, 'horse_crossing', 'info', {
           direction: 'DEPARTURE',
           trackerId,
         }),
-        event(camera, rng, back, 'horse_crossing', 'info', {
+        event(slot, rng, back, 'horse_crossing', 'info', {
           direction: 'RETURN',
           trackerId,
         }),
@@ -224,24 +239,24 @@ function horseDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
     const away =
       departures.filter((d) => d <= m).length -
       returns.filter((r) => r <= m).length;
-    out.push(metric(camera, m, 'active_horses', Math.max(0, away)));
+    out.push(metric(slot, m, 'active_horses', Math.max(0, away)));
   }
   return out;
 }
 
-function cashierDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
+function cashierDay(slot: DemoSlot, dayStart: number, rng: Rng): Timed[] {
   const out: Timed[] = [];
   const desks: [number, number][] = [];
   const count = intBetween(rng, 4, 8);
-  const slot = (CLOSE - OPEN - 30 * MINUTE) / count;
+  const slotLen = (CLOSE - OPEN - 30 * MINUTE) / count;
   for (let i = 0; i < count; i += 1) {
     const duration = between(rng, 2, 15) * MINUTE;
     const open =
-      dayStart + OPEN + i * slot + rng() * Math.max(0, slot - duration);
+      dayStart + OPEN + i * slotLen + rng() * Math.max(0, slotLen - duration);
     desks.push([open, open + duration]);
     out.push(
       ...interval(
-        camera,
+        slot,
         rng,
         'desk_unattended',
         null,
@@ -249,7 +264,7 @@ function cashierDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
         open + duration,
         {},
       ),
-      event(camera, rng, open + MINUTE, 'cashier_unattended', 'warning', {
+      event(slot, rng, open + MINUTE, 'cashier_unattended', 'warning', {
         absentSec: 60,
       }),
     );
@@ -257,7 +272,7 @@ function cashierDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
   for (let i = 0; i < 10; i += 1) {
     out.push(
       event(
-        camera,
+        slot,
         rng,
         dayStart + OPEN + rng() * (CLOSE - OPEN),
         'customer_waiting',
@@ -271,30 +286,30 @@ function cashierDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
     const queue = Math.round(0.5 + 3.5 * lunch + (rng() - 0.5) * 2.4);
     const unattended = desks.some(([a, b]) => m >= a && m < b);
     out.push(
-      metric(camera, m, 'queue_length', Math.min(6, Math.max(0, queue))),
-      metric(camera, m, 'clerk_count', unattended ? 0 : rng() < 0.15 ? 2 : 1),
+      metric(slot, m, 'queue_length', Math.min(6, Math.max(0, queue))),
+      metric(slot, m, 'clerk_count', unattended ? 0 : rng() < 0.15 ? 2 : 1),
     );
   }
   return out;
 }
 
-function counterDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
+function counterDay(slot: DemoSlot, dayStart: number, rng: Rng): Timed[] {
   const out: Timed[] = [];
-  const max = Number(camera.settings.max_capacity ?? 60);
-  const warning = Number(camera.settings.warning_capacity ?? 45);
+  const max = Number(slot.settings.max_capacity ?? 60);
+  const warning = Number(slot.settings.warning_capacity ?? 45);
   const peak = intBetween(rng, 50, 66);
   let level = 0; // 0 none, 1 near the warning capacity, 2 at the maximum
   for (let m = dayStart + OPEN; m < dayStart + CLOSE; m += MINUTE) {
     const minutes = minutesOfDay(m, dayStart);
     const curve = 0.12 + 0.88 * bump(minutes, 12.75 * 60, 68);
     const occupancy = Math.max(0, Math.round(peak * curve + (rng() - 0.5) * 5));
-    out.push(metric(camera, m, 'occupancy', occupancy));
+    out.push(metric(slot, m, 'occupancy', occupancy));
     const rank = occupancy >= max ? 2 : occupancy >= warning ? 1 : 0;
     if (rank > level) {
       // one alert on each rise to a higher level
       out.push(
         event(
-          camera,
+          slot,
           rng,
           m,
           'capacity_alert',
@@ -316,8 +331,8 @@ function counterDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
 }
 
 type TableSpec = { id: string; name: string; capacity: number };
-function tablesOf(camera: EngineCamera): TableSpec[] {
-  const settings = camera.settings as {
+function tablesOf(settingsObj: Record<string, unknown>): TableSpec[] {
+  const settings = settingsObj as {
     tables?: unknown;
     table_monitoring?: { tables?: unknown };
   };
@@ -330,9 +345,9 @@ function tablesOf(camera: EngineCamera): TableSpec[] {
   }));
 }
 
-function tableDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
+function tableDay(slot: DemoSlot, dayStart: number, rng: Rng): Timed[] {
   const out: Timed[] = [];
-  const tables = tablesOf(camera);
+  const tables = tablesOf(slot.settings);
   const sessions: [number, number][] = [];
   for (const table of tables) {
     let at = dayStart + OPEN + rng() * 45 * MINUTE;
@@ -345,7 +360,7 @@ function tableDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
       if (close - open < 5 * MINUTE) break;
       sessions.push([open, close]);
       out.push(
-        ...interval(camera, rng, 'table_session', table.id, open, close, {
+        ...interval(slot, rng, 'table_session', table.id, open, close, {
           tableName: table.name,
         }),
       );
@@ -355,9 +370,9 @@ function tableDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
   for (let m = dayStart + OPEN; m < dayStart + CLOSE; m += MINUTE) {
     const occupied = sessions.filter(([a, b]) => m >= a && m < b).length;
     out.push(
-      metric(camera, m, 'occupied_tables', occupied),
+      metric(slot, m, 'occupied_tables', occupied),
       metric(
-        camera,
+        slot,
         m,
         'table_occupancy_pct',
         tables.length === 0
@@ -369,18 +384,16 @@ function tableDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
   return out;
 }
 
-function planDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
-  const make: Record<
-    string,
-    (c: EngineCamera, start: number, r: Rng) => Timed[]
-  > = {
-    vehicle_gate: vehicleDay,
-    horse_riding: horseDay,
-    cashier_presence: cashierDay,
-    restaurant_counter: counterDay,
-    restaurant_table: tableDay,
-  };
-  const items = make[camera.useCase]?.(camera, dayStart, rng) ?? [];
+function planDay(slot: DemoSlot, dayStart: number, rng: Rng): Timed[] {
+  const make: Record<string, (s: DemoSlot, start: number, r: Rng) => Timed[]> =
+    {
+      vehicle_gate: vehicleDay,
+      horse_riding: horseDay,
+      cashier_presence: cashierDay,
+      restaurant_counter: counterDay,
+      restaurant_table: tableDay,
+    };
+  const items = make[slot.useCase]?.(slot, dayStart, rng) ?? [];
   // a stable order: by time, and an interval's open before anything else at the same instant
   return items
     .map((item, i) => ({ item, i }))
@@ -392,11 +405,11 @@ function planDay(camera: EngineCamera, dayStart: number, rng: Rng): Timed[] {
 // History
 
 /**
- * The camera's activity in [from, to), in time order. An interval whose open and close are not both
+ * The slot's activity in [from, to), in time order. An interval whose open and close are not both
  * inside the window is left out entirely, so the history never holds a half-open interval.
  */
 export function historyMessages(
-  camera: EngineCamera,
+  slot: DemoSlot,
   from: Date,
   to: Date,
   rng: Rng,
@@ -408,7 +421,7 @@ export function historyMessages(
     day < to.getTime();
     day = localDayStart(day + 30 * HOUR, tz)
   ) {
-    items.push(...planDay(camera, day, rng));
+    items.push(...planDay(slot, day, rng));
   }
   const inside = items.filter(
     (i) => i.t >= from.getTime() && i.t < to.getTime(),
@@ -505,30 +518,30 @@ function track(state: DemoState, msg: Message): void {
 /** A gap between two calls longer than this means the feed was not running (a laptop that slept). */
 const DOWNTIME_MS = 60_000;
 
-/** The message as the camera is configured when it is sent, not when the day's plan was drawn. */
-const stamp = (msg: Message, camera: EngineCamera): Message => ({
+/** The message as the slot is configured when it is sent, not when the day's plan was drawn. */
+const stamp = (msg: Message, slot: DemoSlot): Message => ({
   ...msg,
-  schemaVersion: camera.schemaVersion,
-  configVersion: camera.version,
+  schemaVersion: slot.schemaVersion,
+  configVersion: slot.version,
 });
 
 /**
  * Closes every interval this feed has sent and not closed, at `atMs` (never before its open), and
- * forgets them. `engine_stop` is a camera or the feed stopping; `config_change` is the camera leaving
+ * forgets them. `engine_stop` is a camera or the feed stopping; `config_change` is the slot leaving
  * the engine group.
  */
 export function closeOpen(
   state: DemoState,
-  camera: EngineCamera,
+  slot: DemoSlot,
   atMs: number,
   reason: 'engine_stop' | 'config_change',
 ): Message[] {
   const closes = [...state.open.values()].map((open) => ({
     message: 'interval_close',
-    cameraId: camera.id,
-    useCase: camera.useCase,
-    schemaVersion: camera.schemaVersion,
-    configVersion: camera.version,
+    cameraId: slot.cameraId,
+    useCase: slot.useCase,
+    schemaVersion: slot.schemaVersion,
+    configVersion: slot.version,
     time: iso(Math.max(atMs, new Date(open.time as string).getTime())),
     sessionId: open.sessionId,
     kind: open.kind,
@@ -544,14 +557,9 @@ export function closeOpen(
  * What is due now: the messages of today's plan with time in (the previous call, now]. The first
  * call only starts the clock, so nothing from before the feed started is emitted. A new local day
  * draws a new plan from `rng`.
- *
- * What it returns is consistent with what it returned before: an interval is closed only if its open
- * was sent, and an interval left open when the camera stops (`silent`: the demo's outage; a gap
- * between calls: the feed was not running; a new day) is closed with `engine_stop` at the last
- * tick the camera was alive. While `silent` nothing else is sent.
  */
 export function liveMessages(
-  camera: EngineCamera,
+  slot: DemoSlot,
   now: Date,
   state: DemoState,
   rng: Rng,
@@ -565,11 +573,11 @@ export function liveMessages(
   const date = localDate(nowMs, tz);
 
   if (down || state.planDate !== date) {
-    out.push(...closeOpen(state, camera, last, 'engine_stop'));
+    out.push(...closeOpen(state, slot, last, 'engine_stop'));
   }
   if (state.planDate !== date) {
     state.planDate = date;
-    state.items = planDay(camera, localDayStart(nowMs, tz), rng);
+    state.items = planDay(slot, localDayStart(nowMs, tz), rng);
     state.cursor = 0;
     state.counters = newDemoState().counters;
     state.metrics = new Map();
@@ -586,7 +594,7 @@ export function liveMessages(
   }
 
   if (silent) {
-    out.push(...closeOpen(state, camera, last, 'engine_stop'));
+    out.push(...closeOpen(state, slot, last, 'engine_stop'));
     while (
       state.cursor < state.items.length &&
       state.items[state.cursor].t <= nowMs
@@ -609,23 +617,23 @@ export function liveMessages(
     ) {
       continue;
     }
-    const sent = stamp(msg, camera);
+    const sent = stamp(msg, slot);
     track(state, sent);
     out.push(sent);
   }
   return out;
 }
 
-/** The `live` values of the camera's use case, from what the live feed has emitted so far. */
+/** The `live` values of one use-case slot, from what the live feed has emitted so far. */
 function liveValues(
-  camera: EngineCamera,
+  uc: EngineCameraUseCase,
   state: DemoState,
   now: Date,
 ): Record<string, unknown> {
   const c = state.counters;
-  const metric = (name: string, fallback = 0) =>
+  const latestMetric = (name: string, fallback = 0) =>
     state.metrics.get(name) ?? fallback;
-  switch (camera.useCase) {
+  switch (uc.useCase) {
     case 'vehicle_gate':
       return { inCount: c.in, outCount: c.out, anprEnabled: false };
     case 'horse_riding':
@@ -638,22 +646,22 @@ function liveValues(
       return {
         state: state.deskOpen ? 'ABSENT' : 'PRESENT',
         clerkPresent: !state.deskOpen,
-        clerkCount: metric('clerk_count', state.deskOpen ? 0 : 1),
-        visitorCount: metric('queue_length'),
+        clerkCount: latestMetric('clerk_count', state.deskOpen ? 0 : 1),
+        visitorCount: latestMetric('queue_length'),
       };
     case 'restaurant_counter': {
-      const occupancy = metric('occupancy');
+      const occupancy = latestMetric('occupancy');
       return {
         occupancy,
         rawOccupancy: occupancy,
-        maxCapacity: Number(camera.settings.max_capacity ?? 60),
-        warningCapacity: Number(camera.settings.warning_capacity ?? 45),
+        maxCapacity: Number(uc.settings.max_capacity ?? 60),
+        warningCapacity: Number(uc.settings.warning_capacity ?? 45),
         mode: 'area_occupancy',
       };
     }
     case 'restaurant_table': {
-      const dwell = (camera.settings.dwell_time ?? {}) as { enabled?: boolean };
-      const tables = tablesOf(camera).map((t) => {
+      const dwell = (uc.settings.dwell_time ?? {}) as { enabled?: boolean };
+      const tables = tablesOf(uc.settings).map((t) => {
         const session = [...state.open.values()].find(
           (m) => m.kind === 'table_session' && m.subjectId === t.id,
         );
@@ -690,25 +698,34 @@ function liveValues(
   }
 }
 
-/** The fields of the `cam:{id}:status` hash, as the engine writes them (times in epoch milliseconds). */
+/** The fields of the `cam:{id}:status` hash, as the multi-usecase engine writes them (epoch ms). */
 export function liveStatusFields(
   camera: EngineCamera,
-  state: DemoState,
+  stateOf: (useCase: string) => DemoState,
   bootId: string,
   now: Date,
 ): Record<string, string> {
   const ms = now.getTime();
+  const useCases = Object.fromEntries(
+    camera.useCases.map((uc) => [
+      uc.useCase,
+      {
+        state: 'running',
+        fps: uc.targetFps,
+        appliedVersion: uc.version,
+        configError: null,
+        live: liveValues(uc, stateOf(uc.useCase), now),
+      },
+    ]),
+  );
   return {
     state: 'running',
-    fps: '5.0',
+    fps: camera.streamFps.toFixed(1),
     lastFrameAt: String(ms),
-    appliedVersion: String(camera.version),
-    configError: '',
-    useCase: camera.useCase,
-    engineGroup: 'demo',
+    engineGroup: DEMO_GROUP,
     bootId,
     restarts: '0',
-    live: JSON.stringify(liveValues(camera, state, now)),
+    useCases: JSON.stringify(useCases),
     updatedAt: String(ms),
   };
 }

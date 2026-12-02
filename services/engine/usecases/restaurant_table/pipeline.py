@@ -172,7 +172,10 @@ class TableOccupancyPipeline(BasePipeline):
             "tables": summary.get("tables", []),
         })
 
-        # 4. Render visualizations
+        # 4. Render visualizations (draw-on-demand)
+        if not self.should_annotate:
+            return frame
+
         annotated = frame.copy()
         if self.show_boxes and len(detections) > 0:
             annotated = self.box_annotator.annotate(annotated, detections=detections)

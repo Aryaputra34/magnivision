@@ -1,5 +1,5 @@
 import { Controller, Get } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { ContractsService } from '../contracts/contracts.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UseCaseDto } from './dto/usecase.dto';
@@ -7,6 +7,7 @@ import { UseCaseDto } from './dto/usecase.dto';
 const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** What the zone editor, camera cards and generated forms are built from. Any logged-in role. */
+@ApiTags('Integration')
 @Controller('usecases')
 export class UsecasesController {
   constructor(

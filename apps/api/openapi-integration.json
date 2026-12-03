@@ -1,0 +1,3071 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/v1/cameras": {
+      "get": {
+        "operationId": "camerasList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sorted by id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraViewDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Any role. What each role sees of a camera is decided by toCameraView.",
+        "tags": [
+          "Cameras",
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}": {
+      "get": {
+        "operationId": "camerasGet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Cameras",
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/camera-status": {
+      "get": {
+        "operationId": "cameraStatusList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Every camera, by id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CameraStatusEntryDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CameraStatus",
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/cameras/{id}/status": {
+      "get": {
+        "operationId": "cameraStatusGet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CameraOnlineDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "CameraStatus",
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/reports/events/stats": {
+      "get": {
+        "operationId": "reportsEventStats",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, inclusive. Encode `+` as `%2B` in a URL.",
+            "schema": {
+              "example": "2026-10-14T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, exclusive",
+            "schema": {
+              "example": "2026-10-15T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cameraIds",
+            "required": false,
+            "in": "query",
+            "description": "Camera ids, comma separated, at most 50",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": false,
+            "in": "query",
+            "description": "One use case id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Bucket"
+            }
+          },
+          {
+            "name": "types",
+            "required": false,
+            "in": "query",
+            "description": "Event types, comma separated. Needed with `data.<field>` and `max`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": false,
+            "in": "query",
+            "description": "Comma separated: `camera`, `type`, `severity` and at most two `data.<field>` that a requested type declares as a string or enum",
+            "schema": {
+              "example": "camera,data.direction",
+              "type": "string"
+            }
+          },
+          {
+            "name": "max",
+            "required": false,
+            "in": "query",
+            "description": "A `data` field a requested type declares as a number: its largest value per bucket",
+            "schema": {
+              "example": "waitingSec",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventStatsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/reports/intervals/stats": {
+      "get": {
+        "operationId": "reportsIntervalStats",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, inclusive. Encode `+` as `%2B` in a URL.",
+            "schema": {
+              "example": "2026-10-14T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, exclusive",
+            "schema": {
+              "example": "2026-10-15T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cameraIds",
+            "required": false,
+            "in": "query",
+            "description": "Camera ids, comma separated, at most 50",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": false,
+            "in": "query",
+            "description": "One use case id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Bucket"
+            }
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "in": "query",
+            "description": "The interval kind",
+            "schema": {
+              "example": "desk_unattended",
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupBy",
+            "required": false,
+            "in": "query",
+            "description": "`camera`, or `subject` (a table id; rows then carry `cameraId` too, because an id is only unique within its camera)",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "camera",
+                "subject"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntervalStatsDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/reports/metrics/series": {
+      "get": {
+        "operationId": "reportsMetricSeries",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, inclusive. Encode `+` as `%2B` in a URL.",
+            "schema": {
+              "example": "2026-10-14T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, exclusive",
+            "schema": {
+              "example": "2026-10-15T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cameraIds",
+            "required": false,
+            "in": "query",
+            "description": "Camera ids, comma separated, at most 50",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": false,
+            "in": "query",
+            "description": "One use case id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "bucket",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/Bucket"
+            }
+          },
+          {
+            "name": "name",
+            "required": true,
+            "in": "query",
+            "description": "The metric name",
+            "schema": {
+              "example": "occupancy",
+              "type": "string"
+            }
+          },
+          {
+            "name": "agg",
+            "required": false,
+            "in": "query",
+            "description": "The aggregate per bucket. Give this or `above`, not both",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "avg",
+                "max",
+                "min"
+              ]
+            }
+          },
+          {
+            "name": "above",
+            "required": false,
+            "in": "query",
+            "description": "Instead of an aggregate: the minutes per bucket with a value at or above this",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricSeriesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/events": {
+      "get": {
+        "operationId": "eventsList",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, inclusive. Encode `+` as `%2B` in a URL.",
+            "schema": {
+              "example": "2026-10-14T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, exclusive",
+            "schema": {
+              "example": "2026-10-15T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cameraIds",
+            "required": false,
+            "in": "query",
+            "description": "Camera ids, comma separated, at most 50",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": false,
+            "in": "query",
+            "description": "One use case id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "types",
+            "required": false,
+            "in": "query",
+            "description": "Event types, comma separated. Needed with `where`",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "required": false,
+            "in": "query",
+            "description": "Severities, comma separated: info, warning, critical",
+            "schema": {
+              "example": "warning,critical",
+              "type": "string"
+            }
+          },
+          {
+            "name": "where",
+            "required": false,
+            "in": "query",
+            "description": "At most two `data.<field>:<value>` equality filters, comma separated, on string or enum fields the requested types declare. A value can not contain a comma",
+            "schema": {
+              "example": "data.direction:ENTRY,data.vehicleType:bus",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The `nextCursor` of the previous page; opaque",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/intervals": {
+      "get": {
+        "operationId": "intervalsList",
+        "parameters": [
+          {
+            "name": "from",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, inclusive. Encode `+` as `%2B` in a URL.",
+            "schema": {
+              "example": "2026-10-14T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": true,
+            "in": "query",
+            "description": "ISO 8601 with an offset, exclusive",
+            "schema": {
+              "example": "2026-10-15T00:00:00+07:00",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cameraIds",
+            "required": false,
+            "in": "query",
+            "description": "Camera ids, comma separated, at most 50",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "useCase",
+            "required": false,
+            "in": "query",
+            "description": "One use case id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "required": false,
+            "in": "query",
+            "description": "One interval kind",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The `nextCursor` of the previous page; opaque",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntervalPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/usecases": {
+      "get": {
+        "operationId": "usecasesList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sorted by id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UseCaseDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks": {
+      "get": {
+        "operationId": "webhooksList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WebhookEndpointDto"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      },
+      "post": {
+        "operationId": "webhooksCreate",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWebhookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedWebhookEndpointDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Creates a webhook endpoint. Returns the signing `secret` once.",
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "get": {
+        "operationId": "webhooksGet",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      },
+      "patch": {
+        "operationId": "webhooksUpdate",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWebhookDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      },
+      "delete": {
+        "operationId": "webhooksRemove",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}/rotate-secret": {
+      "post": {
+        "operationId": "webhooksRotateSecret",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RotatedWebhookSecretDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Rotates the HMAC-SHA256 signing secret. Returns the new `secret` once.",
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}/test": {
+      "post": {
+        "operationId": "webhooksTest",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookTestResultDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Fires one synchronous dummy `webhook.test` event and records a delivery log row.",
+        "tags": [
+          "Integration"
+        ]
+      }
+    },
+    "/api/v1/webhooks/{id}/deliveries": {
+      "get": {
+        "operationId": "webhooksDeliveries",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "description": "The `nextCursor` from the previous page (last delivery id)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/WebhookDeliveryStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveryPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid (VALIDATION_FAILED, SETTINGS_INVALID, ...)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource (NOT_FOUND)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Delivery log for an endpoint, newest first (7-day retention).",
+        "tags": [
+          "Integration"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "MagniVision Integration API",
+    "description": "Public REST & Webhook integration endpoints for third-party systems (ERP, POS, BI).\n\nAuthentication uses a Bearer API token (`Authorization: Bearer zv_...`) or session cookie:\n- `USER` API tokens have read-only access to cameras, status, use cases, events, intervals, and reports.\n- `MANAGER` (or `SUPERADMIN`) tokens can also manage and test webhook endpoints.\n\nWebhook deliveries send JSON with `payloadVersion: 1`, filter `eventTypes` using qualified `<useCase>.<type>` names,\nand include `X-Webhook-Id`, `X-Event-Id`, `X-Webhook-Timestamp` (unix ms), and\n`X-Signature-256: sha256=<hmac_sha256(secret, \"${timestamp}.${rawBody}\")>`.",
+    "version": "1",
+    "contact": {}
+  },
+  "tags": [
+    {
+      "name": "Integration",
+      "description": "Stable third-party integration endpoints"
+    }
+  ],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "zoo_session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "zoo_session"
+      },
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "zv_ API token",
+        "type": "http"
+      }
+    },
+    "schemas": {
+      "ErrorCode": {
+        "type": "string",
+        "enum": [
+          "BAD_REQUEST",
+          "VALIDATION_FAILED",
+          "SETTINGS_INVALID",
+          "FIELD_NOT_ALLOWED",
+          "RANGE_TOO_LONG",
+          "UNAUTHENTICATED",
+          "FORBIDDEN",
+          "ROLE_REQUIRED",
+          "FORBIDDEN_ORIGIN",
+          "NOT_FOUND",
+          "RECORDING_NOT_AVAILABLE",
+          "CONFLICT",
+          "STALE_VERSION",
+          "USERNAME_TAKEN",
+          "CAMERA_ID_TAKEN",
+          "WRONG_PASSWORD",
+          "LAST_SUPERADMIN",
+          "CAMERA_HAS_DATA",
+          "USE_CASE_ALREADY_ATTACHED",
+          "MAX_USE_CASES_REACHED",
+          "MODEL_IN_USE",
+          "ACCOUNT_LOCKED",
+          "TOO_LARGE",
+          "RATE_LIMITED",
+          "UNAVAILABLE",
+          "INTERNAL"
+        ]
+      },
+      "FieldError": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "example": "/clerk_zone/0"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "message"
+        ]
+      },
+      "ApiErrorBody": {
+        "type": "object",
+        "properties": {
+          "statusCode": {
+            "type": "number"
+          },
+          "code": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErrorCode"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldError"
+            }
+          }
+        },
+        "required": [
+          "statusCode",
+          "code",
+          "message"
+        ]
+      },
+      "Severity": {
+        "type": "string",
+        "enum": [
+          "info",
+          "warning",
+          "critical"
+        ]
+      },
+      "EvidenceStatus": {
+        "type": "string",
+        "enum": [
+          "QUEUED",
+          "KEPT",
+          "NO_RECORDING",
+          "FAILED"
+        ]
+      },
+      "EvidenceReason": {
+        "type": "string",
+        "enum": [
+          "SEVERITY",
+          "AUDIT_CAMERA",
+          "USER"
+        ]
+      },
+      "EventEvidenceDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceStatus"
+              }
+            ]
+          },
+          "reason": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceReason"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ]
+      },
+      "EventRowDto": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "description": "UTC"
+          },
+          "cameraId": {
+            "type": "string",
+            "nullable": true
+          },
+          "cameraName": {
+            "type": "string",
+            "nullable": true
+          },
+          "severity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ]
+          },
+          "configVersion": {
+            "type": "number",
+            "nullable": true
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The event's `data` (see its type's schema in /usecases)"
+          },
+          "snapshotUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A /media/snapshots URL; null without a snapshot"
+          },
+          "clipUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A /media/clips URL; null when the camera has no recording path or recording is off, unless the clip is kept. The clip itself can still be gone"
+          },
+          "evidence": {
+            "nullable": true,
+            "description": "The kept-clip row of this event; null when the clip is not (to be) kept",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/EventEvidenceDto"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "useCase": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "cameraId",
+          "cameraName",
+          "severity",
+          "configVersion",
+          "data",
+          "snapshotUrl",
+          "clipUrl",
+          "evidence",
+          "id",
+          "useCase",
+          "type"
+        ]
+      },
+      "CameraUseCaseViewDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "useCase": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "targetFps": {
+            "type": "number"
+          },
+          "activeVersion": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "useCase",
+          "enabled",
+          "targetFps",
+          "activeVersion",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "LiveUrlsDto": {
+        "type": "object",
+        "properties": {
+          "main": {
+            "type": "string",
+            "description": "WHEP URL of the main stream, behind Caddy and a session.",
+            "example": "/media/webrtc/zv_gate/whep"
+          },
+          "sub": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "main",
+          "sub"
+        ]
+      },
+      "SourceType": {
+        "type": "string",
+        "enum": [
+          "RTSP",
+          "MEDIAMTX",
+          "NX",
+          "FILE"
+        ]
+      },
+      "StreamChoice": {
+        "type": "string",
+        "enum": [
+          "MAIN",
+          "SUB"
+        ]
+      },
+      "CameraRecordingDto": {
+        "type": "object",
+        "properties": {
+          "stream": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StreamChoice"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "retentionDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "evidenceRetentionDays": {
+            "type": "number",
+            "nullable": true
+          },
+          "clipBeforeSec": {
+            "type": "number"
+          },
+          "clipAfterSec": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "stream",
+          "enabled",
+          "retentionDays",
+          "evidenceRetentionDays",
+          "clipBeforeSec",
+          "clipAfterSec"
+        ]
+      },
+      "CameraViewDto": {
+        "type": "object",
+        "properties": {
+          "useCases": {
+            "description": "Attached use cases, sorted by useCase id",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameraUseCaseViewDto"
+            }
+          },
+          "liveUrls": {
+            "nullable": true,
+            "description": "Null for FILE or disabled cameras, and when the API has no MediaMTX configured (demo profile). The frontend never builds MediaMTX paths itself.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LiveUrlsDto"
+              }
+            ]
+          },
+          "sourceType": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SourceType"
+              }
+            ]
+          },
+          "recordingPath": {
+            "type": "string",
+            "nullable": true,
+            "description": "The MediaMTX path being recorded (zv_<id>, or zv_<id>_sub), derived from the recording settings. Null for FILE cameras or with recording off."
+          },
+          "inferenceStream": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StreamChoice"
+              }
+            ]
+          },
+          "nxCameraId": {
+            "type": "string",
+            "nullable": true
+          },
+          "subStreamUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "area": {
+            "type": "string",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "targetFps": {
+            "type": "number"
+          },
+          "engineGroup": {
+            "type": "string"
+          },
+          "auditCamera": {
+            "type": "boolean"
+          },
+          "recording": {
+            "$ref": "#/components/schemas/CameraRecordingDto"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mainStreamUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "useCases",
+          "liveUrls",
+          "id",
+          "name",
+          "area",
+          "enabled"
+        ]
+      },
+      "CameraUseCaseStatusDto": {
+        "type": "object",
+        "properties": {
+          "appliedVersion": {
+            "type": "number",
+            "nullable": true,
+            "description": "The config version the engine runs for this use case; null until reported."
+          },
+          "configError": {
+            "type": "string",
+            "nullable": true,
+            "description": "Why the engine rejected the latest config; null when accepted."
+          },
+          "live": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The use case's live values (see its live schema)"
+          },
+          "state": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "appliedVersion",
+          "configError",
+          "live",
+          "state",
+          "fps"
+        ]
+      },
+      "CameraStatusDto": {
+        "type": "object",
+        "properties": {
+          "lastFrameAt": {
+            "type": "number",
+            "nullable": true
+          },
+          "useCases": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CameraUseCaseStatusDto"
+            },
+            "description": "Per-use-case runtime status keyed by useCase id"
+          },
+          "state": {
+            "type": "string"
+          },
+          "fps": {
+            "type": "number"
+          },
+          "restarts": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lastFrameAt",
+          "useCases",
+          "state",
+          "fps",
+          "restarts",
+          "updatedAt"
+        ]
+      },
+      "CameraStatusEntryDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CameraStatusDto"
+              }
+            ]
+          },
+          "cameraId": {
+            "type": "string"
+          },
+          "online": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "cameraId",
+          "online"
+        ]
+      },
+      "CameraOnlineDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CameraStatusDto"
+              }
+            ]
+          },
+          "online": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "online"
+        ]
+      },
+      "Bucket": {
+        "type": "string",
+        "enum": [
+          "5m",
+          "15m",
+          "hour",
+          "day"
+        ]
+      },
+      "EventStatsRowDto": {
+        "type": "object",
+        "properties": {
+          "bucketStart": {
+            "type": "string",
+            "description": "UTC, the start of the bucket in the site time zone"
+          },
+          "group": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "nullable": true
+            },
+            "description": "One key per `groupBy` item, spelled as requested (`camera`, `data.direction`); null where the event has no value. `{}` without `groupBy`."
+          },
+          "max": {
+            "type": "number",
+            "nullable": true,
+            "description": "Only with `max`"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "bucketStart",
+          "group",
+          "count"
+        ]
+      },
+      "EventStatsDto": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Bucket"
+              }
+            ]
+          },
+          "rows": {
+            "description": "Non-empty buckets only, ordered by bucketStart and then the group values",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventStatsRowDto"
+            }
+          }
+        },
+        "required": [
+          "bucket",
+          "rows"
+        ]
+      },
+      "IntervalStatsRowDto": {
+        "type": "object",
+        "properties": {
+          "bucketStart": {
+            "type": "string",
+            "description": "UTC, the start of the bucket in the site time zone"
+          },
+          "cameraId": {
+            "type": "string",
+            "description": "With groupBy camera or subject"
+          },
+          "subjectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "With groupBy subject; null for intervals without a subject"
+          },
+          "count": {
+            "type": "number",
+            "description": "Intervals that start in the bucket"
+          },
+          "totalSec": {
+            "type": "number",
+            "description": "Seconds inside the bucket and the range: an interval crossing an edge is split. An open interval counts up to now, or `to` if earlier"
+          },
+          "avgSec": {
+            "type": "number",
+            "nullable": true,
+            "description": "Mean whole duration of the intervals that start in the bucket; null when none does"
+          },
+          "maxSec": {
+            "type": "number",
+            "nullable": true,
+            "description": "Longest whole duration of those; null when none starts here"
+          }
+        },
+        "required": [
+          "bucketStart",
+          "count",
+          "totalSec",
+          "avgSec",
+          "maxSec"
+        ]
+      },
+      "IntervalStatsDto": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Bucket"
+              }
+            ]
+          },
+          "rows": {
+            "description": "Non-empty buckets only, ordered by bucketStart, then camera, then subject",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalStatsRowDto"
+            }
+          }
+        },
+        "required": [
+          "bucket",
+          "rows"
+        ]
+      },
+      "MetricSeriesRowDto": {
+        "type": "object",
+        "properties": {
+          "bucketStart": {
+            "type": "string",
+            "description": "UTC, the start of the bucket in the site time zone"
+          },
+          "value": {
+            "type": "number",
+            "description": "The aggregate, or with `above` the number of minutes"
+          },
+          "cameraId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bucketStart",
+          "value",
+          "cameraId"
+        ]
+      },
+      "MetricSeriesDto": {
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Bucket"
+              }
+            ]
+          },
+          "rows": {
+            "description": "Buckets with a value only, ordered by bucketStart, then camera",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetricSeriesRowDto"
+            }
+          }
+        },
+        "required": [
+          "bucket",
+          "rows"
+        ]
+      },
+      "EventPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "description": "Newest first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventRowDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` for the next page; null on the last"
+          }
+        },
+        "required": [
+          "rows",
+          "nextCursor"
+        ]
+      },
+      "IntervalRowDto": {
+        "type": "object",
+        "properties": {
+          "subjectId": {
+            "type": "string",
+            "nullable": true
+          },
+          "start": {
+            "type": "string",
+            "description": "UTC"
+          },
+          "end": {
+            "type": "string",
+            "nullable": true,
+            "description": "null while open"
+          },
+          "endReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationSec": {
+            "type": "number",
+            "nullable": true,
+            "description": "null while open"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "cameraId": {
+            "type": "string"
+          },
+          "cameraName": {
+            "type": "string"
+          },
+          "useCase": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subjectId",
+          "start",
+          "end",
+          "endReason",
+          "durationSec",
+          "data",
+          "id",
+          "cameraId",
+          "cameraName",
+          "useCase",
+          "kind"
+        ]
+      },
+      "IntervalPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "description": "Newest start first",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IntervalRowDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` for the next page; null on the last"
+          }
+        },
+        "required": [
+          "rows",
+          "nextCursor"
+        ]
+      },
+      "UseCaseSummaryKind": {
+        "type": "string",
+        "enum": [
+          "counter",
+          "gauge",
+          "status",
+          "text"
+        ]
+      },
+      "UseCaseSummaryItemDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UseCaseSummaryKind"
+              }
+            ]
+          },
+          "unit": {
+            "type": "string"
+          },
+          "toneMap": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Optional status-value to badge-tone mapping (ok | warning | critical | neutral)"
+          },
+          "field": {
+            "type": "string",
+            "description": "Key in the use case's `live` payload (validated against liveSchema)."
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "field",
+          "label"
+        ]
+      },
+      "UseCaseEventDto": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "A JSON Schema (draft 2020-12)"
+          },
+          "type": {
+            "type": "string",
+            "description": "The `type` of an `event` message."
+          }
+        },
+        "required": [
+          "schema",
+          "type"
+        ]
+      },
+      "UseCaseIntervalDto": {
+        "type": "object",
+        "properties": {
+          "schema": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "A JSON Schema (draft 2020-12)"
+          },
+          "kind": {
+            "type": "string",
+            "description": "The `kind` of an `interval_open` message."
+          }
+        },
+        "required": [
+          "schema",
+          "kind"
+        ]
+      },
+      "UseCaseMetricDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "unit"
+        ]
+      },
+      "UseCaseDto": {
+        "type": "object",
+        "properties": {
+          "defaultFps": {
+            "type": "number",
+            "nullable": true,
+            "description": "Default inference FPS; null for non-assignable use cases"
+          },
+          "summary": {
+            "description": "Key live fields rendered on camera cards",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseSummaryItemDto"
+            }
+          },
+          "quota": {
+            "type": "number",
+            "nullable": true,
+            "description": "Licensed quota across all cameras; null means unlimited"
+          },
+          "settingsSchema": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "The camera settings schema, dereferenced, with defaults, x-geometry (\"polygon\", \"line\", \"polygon-list\") and x-minRole"
+          },
+          "liveSchema": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "The shape of `live` in the camera status"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseEventDto"
+            }
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseIntervalDto"
+            }
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UseCaseMetricDto"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "schemaVersion": {
+            "type": "number"
+          },
+          "assignable": {
+            "type": "boolean",
+            "description": "False for `system`, which has no settings and cannot be given to a camera."
+          },
+          "licensed": {
+            "type": "boolean",
+            "description": "True when the use case is licensed (all assignable use cases until P2A license gating)."
+          },
+          "used": {
+            "type": "number",
+            "description": "Number of enabled CameraUseCase assignments currently using this use case."
+          }
+        },
+        "required": [
+          "defaultFps",
+          "summary",
+          "quota",
+          "settingsSchema",
+          "liveSchema",
+          "events",
+          "intervals",
+          "metrics",
+          "id",
+          "label",
+          "description",
+          "category",
+          "schemaVersion",
+          "assignable",
+          "licensed",
+          "used"
+        ]
+      },
+      "WebhookEndpointDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "cameraIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "useCases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minSeverity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ]
+          },
+          "timeoutMs": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "enabled",
+          "cameraIds",
+          "useCases",
+          "eventTypes",
+          "minSeverity",
+          "timeoutMs",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateWebhookDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "ERP Gate Webhook"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "example": "https://erp.example.com/api/magnivision/webhook"
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 256,
+            "description": "Optional HMAC-SHA256 signing secret (16–256 chars). Auto-generated if omitted."
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "cameraIds": {
+            "maxItems": 200,
+            "default": [],
+            "description": "Empty array matches all cameras",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "useCases": {
+            "maxItems": 100,
+            "default": [],
+            "description": "Empty array matches all use cases",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "eventTypes": {
+            "maxItems": 200,
+            "default": [],
+            "example": [
+              "vehicle_gate.vehicle_crossing"
+            ],
+            "description": "Qualified `<useCase>.<type>` filters validated against the use-case catalog. Empty array matches all event types.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minSeverity": {
+            "default": "info",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ]
+          },
+          "timeoutMs": {
+            "type": "number",
+            "minimum": 1000,
+            "maximum": 30000,
+            "default": 5000
+          }
+        },
+        "required": [
+          "name",
+          "url"
+        ]
+      },
+      "CreatedWebhookEndpointDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "cameraIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "useCases": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "eventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minSeverity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ]
+          },
+          "timeoutMs": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "Signing secret used for X-Signature-256 HMAC-SHA256. Shown only once in this response."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "url",
+          "enabled",
+          "cameraIds",
+          "useCases",
+          "eventTypes",
+          "minSeverity",
+          "timeoutMs",
+          "createdAt",
+          "updatedAt",
+          "secret"
+        ]
+      },
+      "UpdateWebhookDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "secret": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 256,
+            "description": "Replace the HMAC-SHA256 signing secret (16–256 chars)"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "cameraIds": {
+            "maxItems": 200,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "useCases": {
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "eventTypes": {
+            "maxItems": 200,
+            "example": [
+              "vehicle_gate.vehicle_crossing"
+            ],
+            "description": "Qualified `<useCase>.<type>` filters validated against the use-case catalog.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "minSeverity": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Severity"
+              }
+            ]
+          },
+          "timeoutMs": {
+            "type": "number",
+            "minimum": 1000,
+            "maximum": 30000
+          }
+        }
+      },
+      "RotatedWebhookSecretDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "secret": {
+            "type": "string",
+            "description": "New signing secret used for X-Signature-256 HMAC-SHA256. Shown only once in this response."
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "secret",
+          "updatedAt"
+        ]
+      },
+      "WebhookTestResultDto": {
+        "type": "object",
+        "properties": {
+          "delivered": {
+            "type": "boolean"
+          },
+          "deliveryId": {
+            "type": "string"
+          },
+          "httpStatus": {
+            "type": "number",
+            "nullable": true
+          },
+          "latencyMs": {
+            "type": "number"
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "delivered",
+          "deliveryId",
+          "httpStatus",
+          "latencyMs",
+          "error"
+        ]
+      },
+      "WebhookDeliveryStatus": {
+        "type": "string",
+        "enum": [
+          "DELIVERED",
+          "FAILED"
+        ]
+      },
+      "WebhookDeliveryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "64-bit integer id serialized as string"
+          },
+          "endpointId": {
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WebhookDeliveryStatus"
+              }
+            ]
+          },
+          "httpStatus": {
+            "type": "number",
+            "nullable": true
+          },
+          "attempts": {
+            "type": "number"
+          },
+          "latencyMs": {
+            "type": "number",
+            "nullable": true
+          },
+          "error": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "endpointId",
+          "eventId",
+          "status",
+          "httpStatus",
+          "attempts",
+          "latencyMs",
+          "error",
+          "createdAt"
+        ]
+      },
+      "WebhookDeliveryPageDto": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebhookDeliveryDto"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "rows",
+          "nextCursor"
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "zoo_session": []
+    },
+    {
+      "bearer": []
+    }
+  ]
+}

@@ -24,6 +24,8 @@ const DAY_MS = 24 * HOUR_MS;
 const BATCH = 500;
 /** Export files live this long after they are made. */
 const EXPORT_DAYS = 7;
+/** Webhook delivery logs live this long after creation (Spec 5.2). */
+const WEBHOOK_DELIVERY_DAYS = 7;
 /** A download takes at most 2 minutes and a PDF call 1, so a `.part` this old belongs to no running job. */
 const PART_STALE_MS = HOUR_MS;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -85,6 +87,7 @@ export class RetentionJob implements OnModuleInit, OnModuleDestroy {
       await this.sweep('kept clips', () => this.keptClips(now, s));
       await this.sweep('export files', () => this.exportFiles(now));
       await this.sweep('deleted cameras', () => this.deletedCameras(now, s));
+      await this.sweep('webhook deliveries', () => this.webhookDeliveries(now));
     } catch (err) {
       this.log.warn(
         `retention skipped, site settings not loaded: ${(err as Error).message}`,
@@ -290,6 +293,23 @@ export class RetentionJob implements OnModuleInit, OnModuleDestroy {
       } catch (err) {
         this.fail(c, err);
       }
+    }
+    return c;
+  }
+
+  /** Batched deletion of WebhookDelivery rows older than 7 days (Spec 5.2). */
+  private async webhookDeliveries(now: Date): Promise<Counts> {
+    const c: Counts = { deleted: 0, failed: 0 };
+    for (;;) {
+      const deleted = await this.prisma.$executeRaw`
+        DELETE FROM "WebhookDelivery"
+         WHERE "id" IN (
+           SELECT "id" FROM "WebhookDelivery"
+            WHERE "createdAt" < ${now}::timestamptz - make_interval(days => ${WEBHOOK_DELIVERY_DAYS}::int)
+            LIMIT ${BATCH}
+         )`;
+      c.deleted += deleted;
+      if (deleted < BATCH) break;
     }
     return c;
   }

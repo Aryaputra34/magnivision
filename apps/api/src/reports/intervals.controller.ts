@@ -1,10 +1,11 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { IntervalListQueryDto, IntervalPageDto } from './dto/list.dto';
 import { ListsService } from './lists.service';
 import type { IntervalRow, Page } from './rows';
 
 /** Intervals by start, newest first. Any logged-in role. */
+@ApiTags('Integration')
 @Controller('intervals')
 export class IntervalsController {
   constructor(private readonly lists: ListsService) {}

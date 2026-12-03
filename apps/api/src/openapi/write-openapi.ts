@@ -4,12 +4,15 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module';
 import { configureRoutes } from '../bootstrap';
 import { loadEnv } from '../config/env';
-import { createOpenApiDocument } from './swagger';
+import {
+  createIntegrationOpenApiDocument,
+  createOpenApiDocument,
+} from './swagger';
 
 /**
  * `npm run openapi`: builds the app without `init()` (no lifecycle hook runs, so nothing connects)
- * and writes `apps/api/openapi.json`. The addresses below are never dialled. Postgres and Redis
- * need not be running.
+ * and writes `apps/api/openapi.json` and `apps/api/openapi-integration.json`. The addresses below
+ * are never dialled. Postgres and Redis need not be running.
  */
 async function main(): Promise<void> {
   const env = loadEnv({
@@ -25,9 +28,15 @@ async function main(): Promise<void> {
     logger: false,
   });
   configureRoutes(app);
-  const doc = createOpenApiDocument(app);
-  const target = join(__dirname, '..', '..', 'openapi.json');
-  writeFileSync(target, `${JSON.stringify(doc, null, 2)}\n`);
+  const rootDir = join(__dirname, '..', '..');
+  writeFileSync(
+    join(rootDir, 'openapi.json'),
+    `${JSON.stringify(createOpenApiDocument(app), null, 2)}\n`,
+  );
+  writeFileSync(
+    join(rootDir, 'openapi-integration.json'),
+    `${JSON.stringify(createIntegrationOpenApiDocument(app), null, 2)}\n`,
+  );
   await app.close();
   // the dummy Redis client would otherwise keep retrying
   process.exit(0);

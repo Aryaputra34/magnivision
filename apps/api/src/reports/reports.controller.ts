@@ -1,5 +1,5 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { EventStatsDto, EventStatsQueryDto } from './dto/event-stats.dto';
 import {
   IntervalStatsDto,
@@ -11,6 +11,7 @@ import { IntervalStatsService } from './interval-stats.service';
 import { MetricSeriesService } from './metric-series.service';
 
 /** Aggregates for the dashboard pages. Any logged-in role. Rows are sparse: empty buckets are left out. */
+@ApiTags('Integration')
 @Controller('reports')
 export class ReportsController {
   constructor(

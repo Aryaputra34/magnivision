@@ -33,6 +33,7 @@ describe('zoo_api database rights', () => {
     `UPDATE "Metric" SET "name" = 'x'`,
     `DELETE FROM "Metric"`,
     `UPDATE "CameraUseCaseConfigVersion" SET "note" = 'x'`,
+    `UPDATE "WebhookDelivery" SET "status" = 'DELIVERED'`,
   ])('zoo_api cannot run: %s', async (sql) => {
     await expect(prisma.$executeRawUnsafe(sql)).rejects.toThrow(
       /permission denied/,

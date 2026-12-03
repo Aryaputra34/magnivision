@@ -216,4 +216,28 @@ describe('RetentionJob: what it deletes and what it leaves', () => {
     expect(await readdir(at('recordings/zv_gone_sub'))).toEqual(['new.mp4']);
     expect(existsSync(at('recordings/zv_live/a.mp4'))).toBe(true);
   });
+
+  it('deletes WebhookDelivery rows older than 7 days and keeps recent ones', async () => {
+    const [{ id: endpointId }] = (await ownerQuery(
+      `INSERT INTO "WebhookEndpoint" ("id", "name", "url", "secretEnc", "updatedAt")
+       VALUES (gen_random_uuid(), 'Hook 1', 'https://example.com/hook', 'enc', now())
+       RETURNING "id"`,
+    )) as { id: string }[];
+
+    await ownerQuery(
+      `INSERT INTO "WebhookDelivery" ("endpointId", "eventId", "status", "httpStatus", "attempts", "latencyMs", "createdAt")
+       VALUES ($1, 'evt_old', 'DELIVERED', 200, 1, 15, $2),
+              ($1, 'evt_new', 'FAILED', 503, 1, 20, $3)`,
+      endpointId,
+      ago(8),
+      ago(6),
+    );
+
+    await tick();
+
+    const remaining = (await ownerQuery(
+      `SELECT "eventId" FROM "WebhookDelivery" ORDER BY "id"`,
+    )) as { eventId: string }[];
+    expect(remaining).toEqual([{ eventId: 'evt_new' }]);
+  });
 });

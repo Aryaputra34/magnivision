@@ -65,6 +65,7 @@ Three fixed roles, `SUPERADMIN` > `MANAGER` > `USER`:
 | Create or delete a camera; superadmin accounts; API tokens; model upload, rescan, validate, convert, delete | | | yes |
 | Read the site settings (`GET /site-settings`) | yes | yes | yes |
 | Keep the clip of an event (`POST /events/:id/evidence`) | | yes | yes |
+| Manage & test webhooks (`GET/POST/PATCH/DELETE /webhooks`, `/api/integration-docs`) | | yes | yes |
 | Edit the site settings (`PATCH /site-settings`) | | | yes |
 
 The camera field `recording.evidenceRetentionDays` is a recording setting, so only SUPERADMIN changes it. PDF jobs
@@ -546,6 +547,13 @@ as `audit.notice` (`AuditNotice` in the types file). Show a toast; `auditId` is 
 MANAGER and SUPERADMIN sockets are in `managers`: a USER never receives it.
 
 ## 14. Changelog
+
+### v0.8 (Phase P2B — Public Integration OpenAPI & Webhooks)
+
+- New: Public Integration OpenAPI at `/api/integration-docs` and `/api/integration-docs-json` (plus generated `apps/api/openapi-integration.json`), exposing `@ApiTags('Integration')` routes (`cameras` read, `camera-status`, `usecases`, `events`, `intervals`, `reports/*`, and `webhooks/*`). Under `SWAGGER=superadmin`, `/api/integration-docs*` is accessible to `MANAGER` and `SUPERADMIN`.
+- New: Webhook endpoints (`MANAGER`+) at `/api/v1/webhooks`, `/api/v1/webhooks/:id`, `/api/v1/webhooks/:id/rotate-secret`, `/api/v1/webhooks/:id/test`, and `/api/v1/webhooks/:id/deliveries` (cursor-paginated). `useCases` and `eventTypes` (qualified `<useCase>.<type>`, e.g. `vehicle_gate.vehicle_crossing`) are validated against the contracts catalog (`GET /api/v1/usecases`).
+- New: BullMQ async `webhooks` delivery queue with `payloadVersion: 1`, 5 retries (`2s`, `10s`, `30s`, `2m`, `10m`), HMAC-SHA256 `X-Signature-256` signing, SSRF validation (`WEBHOOK_ALLOW_PRIVATE_LAN`), and 7-day `WebhookDelivery` retention cleanup.
+- New migration `p2b_webhooks` (`WebhookEndpoint`, `WebhookDelivery`).
 
 ### v0.7 (Phase P1A — Multi-UseCase per Camera)
 

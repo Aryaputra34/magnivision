@@ -84,6 +84,7 @@ services:
       # MediaMTX's Control API: the API keeps one zv_* path per camera in sync (empty = no sync, no live video)
       MEDIAMTX_API_URL: ${ZOO_MEDIAMTX_API_URL-http://host.docker.internal:9997}
       MEDIAMTX_PASSWORD: ${MEDIAMTX_PASSWORD:-}
+      WEBHOOK_ALLOW_PRIVATE_LAN: ${ZOO_WEBHOOK_ALLOW_PRIVATE_LAN:-false}
       JOBS: "on" # offline check, pins, retention, disk and PDF jobs; "off" on a second API replica
     volumes:
       - ${ZOO_DATA_DIR:-./data}/models:/data/models

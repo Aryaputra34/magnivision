@@ -24,6 +24,7 @@ import { UsecasesModule } from './usecases/usecases.module';
 import { SiteSettingsModule } from './site-settings/site-settings.module';
 import { SystemLogModule } from './system-log/system-log.module';
 import { UsersModule } from './users/users.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({})
 export class AppModule {
@@ -54,6 +55,7 @@ export class AppModule {
         ReportsModule,
         ExportsModule,
         UsecasesModule,
+        WebhooksModule,
       ],
       controllers: [HealthController],
       providers: [

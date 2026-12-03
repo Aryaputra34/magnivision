@@ -415,7 +415,7 @@ model WebhookEndpoint {
   /// Disimpan terenkripsi (AES-GCM, sama seperti UrlCipher) untuk signing HMAC-SHA256.
   secretEnc   String
   enabled     Boolean           @default(true)
-  /// Filter kosong = semua; terisi = hanya yang cocok.
+  /// Filter kosong = semua; terisi = hanya yang cocok (`useCases` & `eventTypes` berformat `<useCase>.<type>` divalidasi ke katalog).
   cameraIds   String[]          @default([])
   useCases    String[]          @default([])
   eventTypes  String[]          @default([])
@@ -455,6 +455,7 @@ model WebhookDelivery {
    - Body JSON:
      ```json
      {
+       "payloadVersion": 1,
        "id": "evt_01J...",
        "time": "2026-11-25T09:15:00.123Z",
        "cameraId": "cam_gate_01",

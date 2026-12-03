@@ -23,7 +23,7 @@
     "cli": "node dist/cli.js",
     "smoke": "ts-node scripts/smoke.ts",
     "openapi": "nest build && node dist/openapi/write-openapi.js",
-    "openapi:check": "npm run openapi && git diff --exit-code openapi.json",
+    "openapi:check": "npm run openapi && git diff --exit-code openapi.json openapi-integration.json",
     "test:e2e": "jest --config ./test/jest-e2e.json --runInBand"
   },
   "dependencies": {
@@ -41,6 +41,7 @@
     "@prisma/client": "^7.10.0",
     "@zoo-vision/contracts": "file:../../packages/contracts",
     "bcrypt": "^6.0.0",
+    "bullmq": "^6.7.10",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cookie-parser": "^1.4.7",

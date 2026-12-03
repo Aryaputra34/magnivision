@@ -11,8 +11,15 @@ import { ActorResolver } from './auth/actor-resolver';
 import { TrustedProxy } from './auth/trusted-proxy';
 import { validationException } from './common/errors';
 import { ENV, type Env } from './config/env';
-import { DOCS_PATHS, docsAccess } from './openapi/docs-access';
-import { createOpenApiDocument } from './openapi/swagger';
+import {
+  DOCS_PATHS,
+  INTEGRATION_DOCS_PATHS,
+  docsAccess,
+} from './openapi/docs-access';
+import {
+  createIntegrationOpenApiDocument,
+  createOpenApiDocument,
+} from './openapi/swagger';
 
 /**
  * The URL layout, shared with the `openapi` script: routes live under /api/v1/... (health is
@@ -59,8 +66,13 @@ export function configureApp(app: INestApplication): void {
 
   if (env.SWAGGER !== 'off') {
     if (env.SWAGGER === 'superadmin') {
-      app.use(DOCS_PATHS, docsAccess(app.get(ActorResolver)));
+      const resolver = app.get(ActorResolver);
+      app.use(DOCS_PATHS, docsAccess(resolver, 'SUPERADMIN'));
+      app.use(INTEGRATION_DOCS_PATHS, docsAccess(resolver, 'MANAGER'));
     }
     SwaggerModule.setup('api/docs', app, () => createOpenApiDocument(app));
+    SwaggerModule.setup('api/integration-docs', app, () =>
+      createIntegrationOpenApiDocument(app),
+    );
   }
 }

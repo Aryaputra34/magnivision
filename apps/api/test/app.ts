@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INestApplication } from '@nestjs/common';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
@@ -21,6 +21,7 @@ export const TEST_ENGINE_TOKEN = 'test-engine-token-0123456789abcdef-xyz';
  */
 export async function createTestApp(
   env: Record<string, string> = {},
+  configure?: (builder: TestingModuleBuilder) => TestingModuleBuilder,
 ): Promise<INestApplication<App>> {
   // a fresh models folder per app, removed when the app closes
   const modelsDir =
@@ -39,9 +40,13 @@ export async function createTestApp(
     ...env,
     MODELS_DIR: modelsDir,
   });
-  const moduleRef = await Test.createTestingModule({
+  let builder = Test.createTestingModule({
     imports: [AppModule.forRoot(config)],
-  }).compile();
+  });
+  if (configure) {
+    builder = configure(builder);
+  }
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>({
     logger: ['error', 'warn'],
   });

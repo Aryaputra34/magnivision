@@ -44,6 +44,10 @@ export type Env = Readonly<{
   MEDIAMTX_API_URL: string | undefined;
   /** The password of MediaMTX's user `zoo` (Control API, playback). Required with MEDIAMTX_API_URL. */
   MEDIAMTX_PASSWORD: string | undefined;
+  /** Allow webhook delivery to RFC1918/ULA private LAN addresses (on-prem client systems). */
+  WEBHOOK_ALLOW_PRIVATE_LAN: boolean;
+  /** Allow webhook delivery to loopback addresses (dev/testing only). */
+  WEBHOOK_ALLOW_LOOPBACK: boolean;
 }>;
 
 export class EnvError extends Error {
@@ -217,6 +221,20 @@ export function loadEnv(source: Source = process.env): Env {
             'at least 12 characters (openssl rand -hex 24)',
           )
         : undefined,
+    WEBHOOK_ALLOW_PRIVATE_LAN:
+      read(
+        'WEBHOOK_ALLOW_PRIVATE_LAN',
+        oneOf('true', 'false'),
+        'true or false',
+        'false',
+      ) === 'true',
+    WEBHOOK_ALLOW_LOOPBACK:
+      read(
+        'WEBHOOK_ALLOW_LOOPBACK',
+        oneOf('true', 'false'),
+        'true or false',
+        'false',
+      ) === 'true',
   };
 
   if (problems.length > 0) {

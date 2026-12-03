@@ -42,6 +42,8 @@ describe('loadEnv', () => {
       MEDIAMTX_PLAYBACK_URL: undefined,
       MEDIAMTX_API_URL: undefined,
       MEDIAMTX_PASSWORD: undefined,
+      WEBHOOK_ALLOW_PRIVATE_LAN: false,
+      WEBHOOK_ALLOW_LOOPBACK: false,
     });
   });
 

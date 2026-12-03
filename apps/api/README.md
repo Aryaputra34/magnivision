@@ -62,6 +62,7 @@ All under `/api/v1` unless noted; the roles are in `docs/fe-contract.md`. Every 
 | Site settings | `GET /site-settings`, `PATCH /site-settings` (SUPERADMIN): name, time zone, retention days |
 | Evidence | `POST /events/:id/evidence` (MANAGER+): keep an event's clip |
 | System log (MANAGER+) | `GET /system-log/audit`, `/logins`, `/system-events` and their `.csv` |
+| Webhooks (MANAGER+) | `GET/POST /webhooks`, `GET/PATCH/DELETE /webhooks/:id`, `POST /webhooks/:id/rotate-secret`, `POST /webhooks/:id/test`, `GET /webhooks/:id/deliveries` |
 | Media (`/media`, outside `/api/v1`) | `GET /media/snapshots/<camera>/<date>/<event>.jpg`, `GET /media/clips/:eventId` |
 
 ## Modules
@@ -76,6 +77,7 @@ All under `/api/v1` unless noted; the roles are in `docs/fe-contract.md`. Every 
 | `reports`, `exports`, `system-log` | Aggregates and lists, streamed CSV, audit and login history |
 | `media` | Snapshots and clips behind the session |
 | `live` | The WebSocket gateway, the status ticker, the push after each ingest commit, audit notices |
+| `webhooks` | Webhook endpoint CRUD, catalog filter validation, SSRF protection, BullMQ `webhooks` queue/worker, HMAC-SHA256 signing, and delivery logs |
 | `audit`, `common`, `config`, `contracts`, `openapi`, `demo` | Audit trail, the error filter and codes, env, contract loading, `openapi.json`, the demo feeder |
 
 ## Error codes
@@ -98,18 +100,32 @@ request), `user:<id>`. Messages are in `packages/contracts/ws/` and `generated/w
 
 The gateway never touches ingest: every subscriber catches its own errors.
 
-## OpenAPI document
+## OpenAPI documents
 
-`openapi.json` is generated and committed; CI fails when it is stale.
+Both `openapi.json` (full API) and `openapi-integration.json` (filtered to `@ApiTags('Integration')` routes with
+unreferenced schemas pruned) are generated and committed; CI fails when either is stale.
 
 ```
-npm run openapi          # writes openapi.json; needs no Postgres or Redis
-npm run openapi:check    # regenerates, then fails when the committed file differs
+npm run openapi          # writes openapi.json and openapi-integration.json; needs no Postgres or Redis
+npm run openapi:check    # regenerates, then fails when either committed file differs
 ```
+
+At runtime (controlled by `SWAGGER=off|superadmin|public`):
+- `/api/docs` (+ `-json`, `-yaml`): full API (`SUPERADMIN` when `SWAGGER=superadmin`).
+- `/api/integration-docs` (+ `-json`, `-yaml`): Integration subset (`MANAGER`+ when `SWAGGER=superadmin`).
 
 Operation ids are `<controller><Method>` (`camerasList`), so the generated hooks read `useCamerasList`. The
 script builds the app without `init()`, so no lifecycle hook runs and nothing connects. Response classes live in
 `dto/*.dto.ts` files, where the `@nestjs/swagger` build plugin fills each property from its TypeScript type.
+
+## Webhooks
+
+`WebhooksModule` subscribes to `IngestService.committed$` (fire-and-forget, never blocking ingest) and enqueues
+matching events to the BullMQ `webhooks` queue in Redis. The BullMQ worker runs when `JOBS=on`, executes up to
+6 attempts (1 initial + 5 retries at `2s`, `10s`, `30s`, `2m`, `10m`), signs each POST with HMAC-SHA256
+(`X-Signature-256`), validates resolved IPs against SSRF rules (`WEBHOOK_ALLOW_PRIVATE_LAN`,
+`WEBHOOK_ALLOW_LOOPBACK`), and writes append-only `WebhookDelivery` rows (pruned after 7 days by `RetentionJob`).
+See [`docs/integration-guide.md`](../../docs/integration-guide.md) for integrator examples.
 
 ## Demo commands
 

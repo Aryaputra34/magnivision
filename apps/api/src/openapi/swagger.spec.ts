@@ -5,7 +5,10 @@ import { Test } from '@nestjs/testing';
 import { AppModule } from '../app.module';
 import { configureRoutes } from '../bootstrap';
 import { loadEnv } from '../config/env';
-import { createOpenApiDocument } from './swagger';
+import {
+  createIntegrationOpenApiDocument,
+  createOpenApiDocument,
+} from './swagger';
 
 type Operation = {
   operationId?: string;
@@ -16,6 +19,7 @@ const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 describe('OpenAPI document', () => {
   let app: INestApplication;
   let doc: OpenAPIObject;
+  let integrationDoc: OpenAPIObject;
   let operations: { path: string; method: string; op: Operation }[];
 
   // Like the openapi script: the whole app, never initialised, so no Postgres or Redis is needed.
@@ -34,6 +38,7 @@ describe('OpenAPI document', () => {
     app = moduleRef.createNestApplication({ logger: false });
     configureRoutes(app);
     doc = createOpenApiDocument(app);
+    integrationDoc = createIntegrationOpenApiDocument(app);
     operations = Object.entries(doc.paths).flatMap(([path, item]) =>
       Object.entries(item)
         .filter(([method]) => METHODS.includes(method))
@@ -72,11 +77,55 @@ describe('OpenAPI document', () => {
 
   it('uses APP_NAME for the OpenAPI title (default MagniVision API)', () => {
     expect(doc.info.title).toBe('MagniVision API');
+    expect(integrationDoc.info.title).toBe('MagniVision Integration API');
   });
 
   it('no path starts with /internal', () => {
     expect(
       Object.keys(doc.paths).filter((p) => p.startsWith('/internal')),
     ).toEqual([]);
+  });
+
+  it('integration OpenAPI includes only Integration endpoints and prunes unrelated schemas', () => {
+    const integrationOps = Object.entries(integrationDoc.paths).flatMap(
+      ([path, item]) =>
+        Object.keys(item)
+          .filter((m) => METHODS.includes(m))
+          .map((m) => `${m.toUpperCase()} ${path}`),
+    );
+
+    expect(integrationOps).toEqual(
+      expect.arrayContaining([
+        'GET /api/v1/cameras',
+        'GET /api/v1/cameras/{id}',
+        'GET /api/v1/camera-status',
+        'GET /api/v1/cameras/{id}/status',
+        'GET /api/v1/usecases',
+        'GET /api/v1/events',
+        'GET /api/v1/intervals',
+        'GET /api/v1/reports/events/stats',
+        'GET /api/v1/reports/intervals/stats',
+        'GET /api/v1/reports/metrics/series',
+        'GET /api/v1/webhooks',
+        'POST /api/v1/webhooks',
+        'GET /api/v1/webhooks/{id}',
+        'PATCH /api/v1/webhooks/{id}',
+        'DELETE /api/v1/webhooks/{id}',
+        'POST /api/v1/webhooks/{id}/rotate-secret',
+        'POST /api/v1/webhooks/{id}/test',
+        'GET /api/v1/webhooks/{id}/deliveries',
+      ]),
+    );
+
+    expect(integrationOps).not.toContain('POST /api/v1/cameras');
+    expect(integrationOps).not.toContain('GET /api/v1/users');
+    expect(integrationOps).not.toContain('POST /api/v1/api-tokens');
+    expect(integrationOps).not.toContain('GET /api/v1/cameras/{id}/frame');
+
+    const schemaNames = Object.keys(integrationDoc.components?.schemas ?? {});
+    expect(schemaNames).toContain('ApiErrorBody');
+    expect(schemaNames).toContain('WebhookEndpointDto');
+    expect(schemaNames).not.toContain('CreateUserDto');
+    expect(schemaNames).not.toContain('CreatedApiTokenDto');
   });
 });

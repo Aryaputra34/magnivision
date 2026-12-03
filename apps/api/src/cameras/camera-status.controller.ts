@@ -6,7 +6,7 @@ import {
   Param,
   StreamableFile,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiProduces } from '@nestjs/swagger';
+import { ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   type CameraStatus,
@@ -30,6 +30,7 @@ export class CameraStatusController {
   ) {}
 
   @Get('camera-status')
+  @ApiTags('Integration')
   @ApiOkResponse({
     type: [CameraStatusEntryDto],
     description: 'Every camera, by id',
@@ -47,6 +48,7 @@ export class CameraStatusController {
   }
 
   @Get('cameras/:id/status')
+  @ApiTags('Integration')
   @ApiOkResponse({ type: CameraOnlineDto })
   async get(@Param('id') id: string): Promise<CameraOnline> {
     await this.assertCamera(id);

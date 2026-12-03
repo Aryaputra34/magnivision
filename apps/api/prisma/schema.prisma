@@ -328,3 +328,37 @@ model ExportJob {
   createdByName String
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
 }
+
+model WebhookEndpoint {
+  id          String            @id @default(uuid()) @db.Uuid
+  name        String
+  url         String
+  /// Stored encrypted (AES-256-GCM via UrlCipher) for HMAC-SHA256 signing.
+  secretEnc   String
+  enabled     Boolean           @default(true)
+  /// Empty array = match all; non-empty = match any value in list.
+  cameraIds   String[]          @default([])
+  useCases    String[]          @default([])
+  eventTypes  String[]          @default([])
+  minSeverity Severity          @default(info)
+  timeoutMs   Int               @default(5000)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+  deliveries  WebhookDelivery[]
+}
+
+model WebhookDelivery {
+  id         BigInt          @id @default(autoincrement())
+  endpointId String          @db.Uuid
+  endpoint   WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  eventId    String
+  status     String // DELIVERED | FAILED
+  httpStatus Int?
+  attempts   Int
+  latencyMs  Int?
+  error      String?
+  createdAt  DateTime        @default(now()) @db.Timestamptz(3)
+
+  @@index([endpointId, createdAt])
+  @@index([createdAt])
+}

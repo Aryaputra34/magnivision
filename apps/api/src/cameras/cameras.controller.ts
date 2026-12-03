@@ -15,6 +15,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
   ApiServiceUnavailableResponse,
+  ApiTags,
 } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { setAudit } from '../audit/audit-context';
@@ -38,12 +39,14 @@ export class CamerasController {
 
   /** Any role. What each role sees of a camera is decided by toCameraView. */
   @Get()
+  @ApiTags('Integration')
   @ApiOkResponse({ type: [CameraViewDto], description: 'Sorted by id' })
   list(@CurrentActor() actor: Actor): Promise<CameraView[]> {
     return this.cameras.list(actor);
   }
 
   @Get(':id')
+  @ApiTags('Integration')
   @ApiOkResponse({ type: CameraViewDto })
   get(
     @CurrentActor() actor: Actor,

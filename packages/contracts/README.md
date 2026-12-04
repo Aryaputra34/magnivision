@@ -1,4 +1,4 @@
-# @zoo-vision/contracts
+# @magnivision/contracts
 
 The single source of truth for the Redis stream messages and the per-use-case settings. Everything
 else is generated from the JSON Schemas here.
@@ -73,7 +73,7 @@ Change rules are the same: only add optional fields and new message types.
 ## Use from JavaScript
 
 ```js
-const { loadRegistry, createValidator } = require('@zoo-vision/contracts');
+const { loadRegistry, createValidator } = require('@magnivision/contracts');
 const v = createValidator(loadRegistry());
 v.validateMessage(msg);              // { ok: true } | { ok: false, errors: [{ path, message }] }
 v.validateSettings('system', cfg);

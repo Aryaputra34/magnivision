@@ -30,12 +30,12 @@ type PathCamera = Pick<
 >;
 
 /** The API owns every MediaMTX path with this prefix and touches no other. */
-export const isManaged = (name: string): boolean => name.startsWith('zv_');
+export const isManaged = (name: string): boolean => name.startsWith('mv_');
 
 /** The MediaMTX paths of a camera; null for a FILE camera (the engine reads the file itself). */
 export function mediamtxPaths(c: PathCamera): CameraPaths | null {
   if (c.sourceType === 'FILE') return null;
-  const main = `zv_${c.id}`;
+  const main = `mv_${c.id}`;
   const sub = c.subStreamUrlEnc ? `${main}_sub` : null;
   // SUB without a sub URL falls back to main
   const pick = (stream: Camera['recordingStream']) =>

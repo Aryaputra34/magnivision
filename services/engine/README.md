@@ -1,4 +1,4 @@
-# Zoo Vision engine
+# MagniVision engine
 
 Python vision engine: one worker per camera decodes a single video stream and fans frames out to 0..N
 independent use-case pipeline slots (cashier, restaurant, tables, vehicle gate, horse riding), each
@@ -44,8 +44,8 @@ python ../../tools/fetch_models.py --from DIR # offline: copy from a folder
 ```
 
 A camera's `model_name` (or a rule file's, in `test_video.py`) is looked up as given first, then in the models
-folder (`ZOO_MODELS_DIR`, default `models/`). Under Docker and in production this is the same host folder the
-API manages (`$ZOO_DATA_DIR/models`); see [deploy/README.md](../../deploy/README.md). Ultralytics downloads its official `.pt` weights by name if they are missing. A camera
+folder (`MV_MODELS_DIR`, default `models/`). Under Docker and in production this is the same host folder the
+API manages (`$MV_DATA_DIR/models`); see [deploy/README.md](../../deploy/README.md). Ultralytics downloads its official `.pt` weights by name if they are missing. A camera
 whose `.onnx` or `.engine` file is missing does not stop the engine: that config version is rejected (the
 camera's `configError` names the file, and one `config_rejected` event is sent per version), the camera
 keeps running its previous version or, if it has none, waits in `error`, and the engine loads the file
@@ -67,7 +67,7 @@ environment stops it at start and names every bad variable (never the value). En
 | `API_URL` | `http://127.0.0.1:3001` | Where the engine fetches its cameras and reports model jobs |
 | `ENGINE_GROUP` | `default` | The camera group this engine runs, `^[a-z0-9_-]{1,32}$` |
 | `DEVICE` | `cpu` | Torch/ONNX device, e.g. `cuda:0` |
-| `ZOO_MODELS_DIR` | `models` | The models folder (same folder the API manages) |
+| `MV_MODELS_DIR` | `models` | The models folder (same folder the API manages) |
 | `SNAPSHOT_DIR` | `snapshots` | Event JPEGs, served by the API |
 | `SNAPSHOT_RETENTION_DAYS` | `0` | `0` keeps snapshots (the API's retention job owns them, kept events and audit cameras included); a number deletes older day folders |
 | `ENGINE_MAX_BATCH` | `1` | Most frames batched into one model call, 1..16 |

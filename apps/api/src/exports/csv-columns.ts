@@ -1,4 +1,4 @@
-import type { Registry } from '@zoo-vision/contracts';
+import type { Registry } from '@magnivision/contracts';
 
 const EVENT_BASE = [
   'time_local',

@@ -1,6 +1,17 @@
 # Tools
 
-Scripts for setting up and maintaining a Zoo Vision install. Run them from the repo root.
+Scripts for setting up and maintaining a MagniVision install. Run them from the repo root.
+
+## create_admin.py: create or reset SUPERADMIN account
+
+Creates a `SUPERADMIN` user (or resets an existing user's password, clearing active sessions and login lockout) inside the running `api` container without typing the full `docker compose exec` command. Uses only the Python standard library and prompts for the password securely (never echoed or placed in CLI arguments).
+
+```bash
+python3 tools/create_admin.py                                    # create admin interactively (defaults: admin / Admin)
+python3 tools/create_admin.py --reset                            # reset existing user's password interactively
+MV_ADMIN_PASSWORD=<secret> python3 tools/create_admin.py -u admin -n "Admin"  # non-interactive create
+MV_ADMIN_PASSWORD=<secret> python3 tools/create_admin.py --reset -u admin     # non-interactive reset
+```
 
 ## fetch_models.py: model weights
 
@@ -62,7 +73,7 @@ camera as JSON pointers. Stream URLs are masked in all output.
 
 ```bash
 uv run tools/import_yaml_config.py --cameras services/engine/configs/cameras.yaml.example --dry-run
-export ZOO_API_TOKEN=zv_...    # a SUPERADMIN API token
+export MV_API_TOKEN=mv_...    # a SUPERADMIN API token
 uv run tools/import_yaml_config.py --cameras services/engine/configs/cameras.yaml [--api http://127.0.0.1:3001]
 ```
 

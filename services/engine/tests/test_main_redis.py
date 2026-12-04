@@ -68,7 +68,7 @@ def test_one_file_camera_runs_multi_usecase_and_reports_versions(tmp_path, fake_
     api.serve([camera(1)])
     env = load_env({
         "REDIS_URL": os.environ["REDIS_URL"], "API_URL": api.url, "ENGINE_TOKEN": TOKEN,
-        "ENGINE_GROUP": "main-test", "ZOO_MODELS_DIR": str(tmp_path), "SNAPSHOT_DIR": str(tmp_path / "snaps"),
+        "ENGINE_GROUP": "main-test", "MV_MODELS_DIR": str(tmp_path), "SNAPSHOT_DIR": str(tmp_path / "snaps"),
     })
     r = redis.Redis.from_url(os.environ["REDIS_URL"])
     stop = threading.Event()

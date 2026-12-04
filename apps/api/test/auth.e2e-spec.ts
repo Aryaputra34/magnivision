@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { createSuperadmin } from '../src/cli';
+import { createSuperadmin, resetPassword } from '../src/cli';
 import Redis from 'ioredis';
 import { REDIS } from '../src/redis/redis.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -35,7 +35,7 @@ describe('auth', () => {
   const lastLog = () =>
     prisma.loginLog.findFirstOrThrow({ orderBy: { id: 'desc' } });
 
-  it('login sets an httpOnly SameSite=Lax zoo_session cookie and logs SUCCESS with the user id', async () => {
+  it('login sets an httpOnly SameSite=Lax mv_session cookie and logs SUCCESS with the user id', async () => {
     const user = await seedUser(app, 'MANAGER', { username: 'alice' });
     const res = await attempt(' Alice ', user.password).expect(200);
 
@@ -47,7 +47,7 @@ describe('auth', () => {
     });
     expect(JSON.stringify(res.body)).not.toMatch(/hash|\$2[aby]\$/);
     const cookie = (res.headers['set-cookie'] as unknown as string[])[0];
-    expect(cookie).toMatch(/^zoo_session=[\w-]{43};/);
+    expect(cookie).toMatch(/^mv_session=[\w-]{43};/);
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Lax');
     expect(cookie).toContain('Path=/');
@@ -97,7 +97,7 @@ describe('auth', () => {
     await request(app.getHttpServer()).get('/api/v1/auth/me').expect(401);
     await request(app.getHttpServer())
       .get('/api/v1/auth/me')
-      .set('Cookie', 'zoo_session=nonsense')
+      .set('Cookie', 'mv_session=nonsense')
       .expect(401);
     expect((await lastLog()).result).toBe('SUCCESS');
   });
@@ -310,7 +310,7 @@ describe('auth', () => {
       .set('Cookie', cookie)
       .expect(204);
     expect((res.headers['set-cookie'] as unknown as string[])[0]).toMatch(
-      /^zoo_session=;/,
+      /^mv_session=;/,
     );
     expect(await lastLog()).toMatchObject({
       result: 'LOGOUT',
@@ -369,6 +369,36 @@ describe('auth', () => {
         username: 'short',
         name: 'Short',
         password: 'tooshort',
+      }),
+    ).rejects.toThrow(/at least 10/);
+  });
+
+  it('reset-password CLI updates an existing user password and rejects unknown or short input', async () => {
+    const id = await createSuperadmin(prisma, {
+      username: 'recovery-admin',
+      name: 'Recovery Admin',
+      password: 'initial-password-123',
+    });
+
+    const resetId = await resetPassword(prisma, {
+      username: 'Recovery-Admin',
+      password: 'new-password-456',
+    });
+    expect(resetId).toBe(id);
+
+    await attempt('recovery-admin', 'initial-password-123').expect(401);
+    await attempt('recovery-admin', 'new-password-456').expect(200);
+
+    await expect(
+      resetPassword(prisma, {
+        username: 'nobody',
+        password: 'new-password-456',
+      }),
+    ).rejects.toThrow(/not found/);
+    await expect(
+      resetPassword(prisma, {
+        username: 'recovery-admin',
+        password: 'short',
       }),
     ).rejects.toThrow(/at least 10/);
   });

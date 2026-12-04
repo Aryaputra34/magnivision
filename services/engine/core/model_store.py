@@ -1,12 +1,12 @@
 """
 Finds model weight files. Weights are not in git: tools/fetch_models.py puts them in the models
-folder (default "models/" under the engine root, or $ZOO_MODELS_DIR).
+folder (default "models/" under the engine root, or $MV_MODELS_DIR).
 """
 
 import os
 from typing import Optional
 
-MODELS_DIR_ENV = "ZOO_MODELS_DIR"
+MODELS_DIR_ENV = "MV_MODELS_DIR"
 DEFAULT_MODELS_DIR = "models"
 
 

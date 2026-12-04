@@ -32,10 +32,10 @@ function same(have: Record<string, unknown>, want: PathConf): boolean {
 }
 
 /**
- * Keeps MediaMTX's `zv_*` paths equal to what the cameras say: add what is missing, patch what
+ * Keeps MediaMTX's `mv_*` paths equal to what the cameras say: add what is missing, patch what
  * differs, delete the managed paths nobody wants. Every sync is one whole pass; a pass asked for
  * while one runs makes it run once more. A failed call is logged (path name and status only: a
- * path's `source` holds the camera's credentials) and the pass goes on. Paths that are not `zv_*`
+ * path's `source` holds the camera's credentials) and the pass goes on. Paths that are not `mv_*`
  * are never touched.
  */
 @Injectable()
@@ -130,7 +130,7 @@ export class PathSync implements OnApplicationBootstrap, OnModuleDestroy {
     for (const name of existing.keys()) {
       if (isManaged(name) && !wanted.has(name)) {
         const isFromFailedCamera = [...failedCameras].some(
-          (id) => name === `zv_${id}` || name === `zv_${id}_sub`,
+          (id) => name === `mv_${id}` || name === `mv_${id}_sub`,
         );
         if (isFromFailedCamera) continue;
         await this.try(name, () => client.remove(name));

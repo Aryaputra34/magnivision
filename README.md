@@ -1,9 +1,7 @@
-# Zoo Vision (backend)
+# MagniVision (backend)
 
-AI video analytics for Taman Safari: a Python vision engine watches about 12 park cameras (cashier desks, restaurant
-occupancy and tables, the vehicle gate, horse rides), records them through MediaMTX and sends events, snapshots and clips
-to the web dashboard. This repo is the backend; the web UI lives in
-[zoo-vision-fe](https://github.com/Aryaputra34/zoo-vision-fe).
+AI video analytics platform: a Python vision engine watches site cameras (cashier desks, restaurant occupancy and tables, vehicle gates, attractions), records them through MediaMTX and sends events, snapshots and clips to the web dashboard. This repo is the backend; the web UI lives in
+[magnivision-fe](https://github.com/Aryaputra34/magnivision-fe).
 
 > **Where things are going:** the production architecture is in
 > [the design spec](docs/superpowers/specs/2026-10-08-zoo-vision-production-architecture-design.md). Phase 0

@@ -31,7 +31,7 @@ const SINGLE_USE_CASES: [useCase: string, name: string, area: string][] = [
 /** The valid example settings of a use case in the contracts package (`current_rules.json`). */
 function exampleSettings(useCase: string): object {
   const contracts = dirname(
-    require.resolve('@zoo-vision/contracts/package.json'),
+    require.resolve('@magnivision/contracts/package.json'),
   );
   const file = join(
     contracts,

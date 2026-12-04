@@ -28,7 +28,7 @@ const reason = (err: unknown): string =>
 
 const enc = encodeURIComponent;
 
-/** MediaMTX Control API v3, as user `zoo`. */
+/** MediaMTX Control API v3, as user `mv`. */
 export class MediamtxClient {
   private readonly auth: string;
 
@@ -36,7 +36,7 @@ export class MediamtxClient {
     private readonly baseUrl: string,
     password: string,
   ) {
-    this.auth = `Basic ${Buffer.from(`zoo:${password}`).toString('base64')}`;
+    this.auth = `Basic ${Buffer.from(`mv:${password}`).toString('base64')}`;
   }
 
   /** The config of every path, following pages. Items carry `source`, which can hold credentials. */

@@ -1,5 +1,5 @@
-// The URL lives in prisma.config.ts (DATABASE_MIGRATE_URL, owner role, CLI only).
-// The running API connects through @prisma/adapter-pg with DATABASE_URL (zoo_api role).
+// The URL lives in prisma.config.ts (DATABASE_MIGRATE_URL, mv_owner role, CLI only).
+// The running API connects through @prisma/adapter-pg with DATABASE_URL (mv_api role).
 
 generator client {
   provider     = "prisma-client"

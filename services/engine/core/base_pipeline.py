@@ -1,5 +1,5 @@
 """
-Abstract Base Pipeline for all Zoo Computer Vision attraction monitors.
+Abstract Base Pipeline for all MagniVision computer vision monitors.
 Standardizes YOLO model loading, frame processing, and Nx Event dispatching.
 main.py / test_video.py call run(), which wraps process_frame() with event snapshots and the live preview.
 """

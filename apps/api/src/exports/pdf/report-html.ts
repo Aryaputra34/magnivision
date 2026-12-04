@@ -1,4 +1,4 @@
-import type { Registry } from '@zoo-vision/contracts';
+import type { Registry } from '@magnivision/contracts';
 import type { Period } from './report-range';
 
 export type ReportInput = {

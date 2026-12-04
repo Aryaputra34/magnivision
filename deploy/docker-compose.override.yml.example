@@ -4,4 +4,4 @@
 services:
   postgres:
     ports:
-      - "127.0.0.1:${ZOO_PG_PORT:-5433}:5432"
+      - "127.0.0.1:${MV_PG_PORT:-5433}:5432"

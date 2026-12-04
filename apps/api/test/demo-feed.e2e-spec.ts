@@ -62,7 +62,7 @@ describe('demo feed', () => {
     baseUrl = await listenTestApp(app);
     await seedDemo(app, PASSWORD);
     redis = new Redis(process.env.REDIS_URL as string);
-    snapshots = await mkdtemp(join(tmpdir(), 'zoo-demo-snapshots-'));
+    snapshots = await mkdtemp(join(tmpdir(), 'mv-demo-snapshots-'));
     runs = [];
   });
 

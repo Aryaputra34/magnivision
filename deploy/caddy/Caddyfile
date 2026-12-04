@@ -1,12 +1,12 @@
-# The one front door. Run mode is chosen by ZOO_CADDY_MODE (dev | internal-tls | custom-tls), which
+# The one front door. Run mode is chosen by MV_CADDY_MODE (dev | internal-tls | custom-tls), which
 # imports one file from sites/. Inside the container Caddy listens on the same port numbers as the host.
 {
-	http_port {$ZOO_HTTP_PORT:80}
-	https_port {$ZOO_HTTPS_PORT:443}
+	http_port {$MV_HTTP_PORT:80}
+	https_port {$MV_HTTPS_PORT:443}
 	admin off
 }
 
-(zoo_routes) {
+(mv_routes) {
 	@backend path /api/* /media/* /ws /ws/*
 
 	header {
@@ -16,12 +16,12 @@
 		-Server
 	}
 
-	# The WHEP calls reader.js makes, and nothing else: OPTIONS/POST on zv_<id>/whep, PATCH/DELETE on its
+	# The WHEP calls reader.js makes, and nothing else: OPTIONS/POST on mv_<id>/whep, PATCH/DELETE on its
 	# session. This is the only way to MediaMTX from outside, so the pattern is exact. It is matched on the
 	# path as the client wrote it (orig_uri): Caddy's `path` matchers clean `//` and `..` first, and the
 	# upstream would still get the raw path. Anything else under /media/webrtc/ gets the 404 below.
 	@whep {
-		expression {http.request.orig_uri.path}.matches('^/media/webrtc/zv_[a-z0-9_]+/whep(/[0-9a-f-]+)?$')
+		expression {http.request.orig_uri.path}.matches('^/media/webrtc/mv_[a-z0-9_]+/whep(/[0-9a-f-]+)?$')
 		method OPTIONS POST PATCH DELETE
 	}
 
@@ -34,9 +34,9 @@
 				uri /api/v1/auth/check
 			}
 			uri strip_prefix /media/webrtc
-			reverse_proxy {$ZOO_MEDIAMTX_WEBRTC_UPSTREAM:host.docker.internal:8889} {
-				# MediaMTX's service password (compose builds ZOO_MEDIAMTX_BASIC); the browser never sees it
-				header_up Authorization "Basic {$ZOO_MEDIAMTX_BASIC}"
+			reverse_proxy {$MV_MEDIAMTX_WEBRTC_UPSTREAM:host.docker.internal:8889} {
+				# MediaMTX's service password (compose builds MV_MEDIAMTX_BASIC); the browser never sees it
+				header_up Authorization "Basic {$MV_MEDIAMTX_BASIC}"
 				header_up -Cookie
 				# the session URL MediaMTX answers with is relative to its own root
 				header_down Location ^/ /media/webrtc/
@@ -47,7 +47,7 @@
 		reverse_proxy @backend api:3001 {
 			flush_interval -1
 		}
-		reverse_proxy {$ZOO_WEB_UPSTREAM:web:3000}
+		reverse_proxy {$MV_WEB_UPSTREAM:web:3000}
 	}
 
 	# Caddy's own error pages (502 while the API is down, ...) carry the same headers
@@ -62,4 +62,4 @@
 	}
 }
 
-import sites/{$ZOO_CADDY_MODE:internal-tls}.caddy
+import sites/{$MV_CADDY_MODE:internal-tls}.caddy

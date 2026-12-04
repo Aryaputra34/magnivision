@@ -37,7 +37,7 @@ export const drained = (redis: Redis) =>
 export const pendingCount = async (redis: Redis) =>
   ((await redis.xpending('events', 'api')) as [number])[0];
 
-/** Row count of `table`, read as zoo_owner. */
+/** Row count of `table`, read as mv_owner. */
 export const count = async (table: string) =>
   Number(
     (

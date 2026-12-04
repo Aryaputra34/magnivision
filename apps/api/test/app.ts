@@ -16,7 +16,7 @@ export const TEST_ENGINE_TOKEN = 'test-engine-token-0123456789abcdef-xyz';
 
 /**
  * Builds and initialises the whole API the way main.ts does, against the Testcontainers
- * Postgres (as zoo_api) and Redis from the global setup. `env` overrides the defaults; an
+ * Postgres (as mv_api) and Redis from the global setup. `env` overrides the defaults; an
  * invalid value rejects, just as the real app refuses to start. Close the app when done.
  */
 export async function createTestApp(
@@ -25,7 +25,7 @@ export async function createTestApp(
 ): Promise<INestApplication<App>> {
   // a fresh models folder per app, removed when the app closes
   const modelsDir =
-    env.MODELS_DIR ?? (await mkdtemp(join(tmpdir(), 'zoo-models-')));
+    env.MODELS_DIR ?? (await mkdtemp(join(tmpdir(), 'mv-models-')));
   const config = loadEnv({
     DATABASE_URL: required('DATABASE_URL'),
     REDIS_URL: required('REDIS_URL'),

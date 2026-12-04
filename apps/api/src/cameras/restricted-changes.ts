@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Validator } from '@zoo-vision/contracts';
+import type { Validator } from '@magnivision/contracts';
 import { roleAtLeast } from '../auth/actor';
 import type { Role } from '../generated/prisma/enums';
 

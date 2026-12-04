@@ -5,7 +5,7 @@ import type {
   IntervalOpenMessage,
   Message,
   MetricMessage,
-} from '@zoo-vision/contracts';
+} from '@magnivision/contracts';
 import type Redis from 'ioredis';
 import { Subject } from 'rxjs';
 import { ContractsService } from '../contracts/contracts.service';

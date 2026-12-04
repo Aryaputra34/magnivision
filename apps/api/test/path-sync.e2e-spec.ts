@@ -10,7 +10,7 @@ import { validSettings } from './helpers/settings';
 import { flushRedis, resetDb } from './setup/db';
 
 const PASSWORD = 'mtx-test-pw-0123456789';
-const BASIC = `Basic ${Buffer.from(`zoo:${PASSWORD}`).toString('base64')}`;
+const BASIC = `Basic ${Buffer.from(`mv:${PASSWORD}`).toString('base64')}`;
 const URL_MAIN = 'rtsp://admin:p%40ss%3Aw@10.1.2.3:554/main';
 const URL_SUB = 'rtsp://admin:p%40ss%3Aw@10.1.2.3:554/sub';
 
@@ -138,23 +138,23 @@ describe('MediaMTX path sync', () => {
       .set('Cookie', cookie)
       .send(data);
 
-  it('creating a camera with a sub URL adds zv_<id> and zv_<id>_sub, with basic auth', async () => {
+  it('creating a camera with a sub URL adds mv_<id> and mv_<id>_sub, with basic auth', async () => {
     await create().expect(201);
     await sync.reconcile();
 
     expect([...fake.paths.keys()].sort()).toEqual([
-      'zv_gate_a',
-      'zv_gate_a_sub',
+      'mv_gate_a',
+      'mv_gate_a_sub',
     ]);
     // the camera's own URL reaches MediaMTX byte for byte
-    expect(fake.paths.get('zv_gate_a')).toMatchObject({
+    expect(fake.paths.get('mv_gate_a')).toMatchObject({
       source: URL_MAIN,
       rtspTransport: 'tcp',
       record: true,
       sourceOnDemand: false,
       recordDeleteAfter: '168h0m0s',
     });
-    expect(fake.paths.get('zv_gate_a_sub')).toMatchObject({
+    expect(fake.paths.get('mv_gate_a_sub')).toMatchObject({
       source: URL_SUB,
       record: false,
       sourceOnDemand: true,
@@ -172,11 +172,11 @@ describe('MediaMTX path sync', () => {
     }).expect(200);
     await sync.reconcile();
 
-    expect(fake.paths.get('zv_gate_a')).toMatchObject({
+    expect(fake.paths.get('mv_gate_a')).toMatchObject({
       record: false,
       recordDeleteAfter: '72h0m0s',
     });
-    expect(fake.paths.get('zv_gate_a_sub')).toMatchObject({
+    expect(fake.paths.get('mv_gate_a_sub')).toMatchObject({
       record: true,
       recordDeleteAfter: '72h0m0s',
       sourceOnDemand: false,
@@ -191,8 +191,8 @@ describe('MediaMTX path sync', () => {
     await patch('gate_a', { enabled: false }).expect(200);
     await sync.reconcile();
     expect([...fake.paths.keys()].sort()).toEqual([
-      'zv_gate_a',
-      'zv_gate_a_sub',
+      'mv_gate_a',
+      'mv_gate_a_sub',
     ]);
     for (const conf of fake.paths.values()) {
       expect(conf).toMatchObject({ source: 'publisher', record: false });
@@ -201,7 +201,7 @@ describe('MediaMTX path sync', () => {
 
     await patch('gate_a', { enabled: true }).expect(200);
     await sync.reconcile();
-    expect(fake.paths.get('zv_gate_a')).toMatchObject({
+    expect(fake.paths.get('mv_gate_a')).toMatchObject({
       source: URL_MAIN,
       record: true,
     });
@@ -214,22 +214,22 @@ describe('MediaMTX path sync', () => {
     expect(fake.paths.size).toBe(0);
   });
 
-  it('reconcile deletes a stale zv_gone and leaves feed_gate and other_path alone', async () => {
-    for (const name of ['zv_gone', 'feed_gate', 'other_path']) {
+  it('reconcile deletes a stale mv_gone and leaves feed_gate and other_path alone', async () => {
+    for (const name of ['mv_gone', 'feed_gate', 'other_path']) {
       fake.paths.set(name, { source: 'rtsp://x/y', record: false });
     }
     await sync.reconcile();
 
     expect([...fake.paths.keys()].sort()).toEqual(['feed_gate', 'other_path']);
     expect(fake.mutations().map((c) => `${c.method} ${c.path}`)).toEqual([
-      'DELETE /v3/config/paths/delete/zv_gone',
+      'DELETE /v3/config/paths/delete/mv_gone',
     ]);
   });
 
   it('a second reconcile with nothing changed sends no mutation (72h0m0s equals 3d)', async () => {
     await create({ recording: { retentionDays: 3 } }).expect(201);
     await sync.reconcile();
-    expect(fake.paths.get('zv_gate_a')?.recordDeleteAfter).toBe('72h0m0s');
+    expect(fake.paths.get('mv_gate_a')?.recordDeleteAfter).toBe('72h0m0s');
     fake.calls.length = 0;
 
     await sync.reconcile();
@@ -249,12 +249,12 @@ describe('MediaMTX path sync', () => {
       fake.state.failing = false;
       await sync.reconcile();
       expect([...fake.paths.keys()].sort()).toEqual([
-        'zv_gate_a',
-        'zv_gate_a_sub',
+        'mv_gate_a',
+        'mv_gate_a_sub',
       ]);
       // the log names the path and the status, never the source URL or the password
       const lines = warn.mock.calls.map((c) => String(c[0]));
-      expect(lines).toContain('path zv_gate_a: add failed (503)');
+      expect(lines).toContain('path mv_gate_a: add failed (503)');
       for (const line of lines) {
         expect(line).not.toContain('p%40ss');
         expect(line).not.toContain(PASSWORD);

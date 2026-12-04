@@ -6184,14 +6184,14 @@
   "servers": [],
   "components": {
     "securitySchemes": {
-      "zoo_session": {
+      "mv_session": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "zoo_session"
+        "name": "mv_session"
       },
       "bearer": {
         "scheme": "bearer",
-        "bearerFormat": "zv_ API token",
+        "bearerFormat": "mv_ API token",
         "type": "http"
       }
     },
@@ -7049,7 +7049,7 @@
           "main": {
             "type": "string",
             "description": "WHEP URL of the main stream, behind Caddy and a session.",
-            "example": "/media/webrtc/zv_gate/whep"
+            "example": "/media/webrtc/mv_gate/whep"
           },
           "sub": {
             "type": "string",
@@ -7144,7 +7144,7 @@
           "recordingPath": {
             "type": "string",
             "nullable": true,
-            "description": "The MediaMTX path being recorded (zv_<id>, or zv_<id>_sub), derived from the recording settings. Null for FILE cameras or with recording off."
+            "description": "The MediaMTX path being recorded (mv_<id>, or mv_<id>_sub), derived from the recording settings. Null for FILE cameras or with recording off."
           },
           "inferenceStream": {
             "allOf": [
@@ -7212,7 +7212,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "example": "zv_gate"
+            "example": "mv_gate"
           },
           "stream": {
             "allOf": [
@@ -9075,7 +9075,7 @@
   },
   "security": [
     {
-      "zoo_session": []
+      "mv_session": []
     },
     {
       "bearer": []

@@ -156,7 +156,7 @@ describe('AI model registry', () => {
     const server = app.getHttpServer() as unknown as Server;
     await new Promise<void>((resolve) => server.listen(0, resolve));
     const { port } = server.address() as AddressInfo;
-    const boundary = '----zoo';
+    const boundary = '----mv';
     await new Promise<void>((resolve) => {
       const req = rawRequest({
         port,

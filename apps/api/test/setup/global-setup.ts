@@ -12,31 +12,31 @@ const REDIS_IMAGE = 'redis:7.4.11-alpine';
 const API_ROOT = path.resolve(__dirname, '..', '..');
 
 export type E2eGlobals = typeof globalThis & {
-  __zooE2eContainers?: StartedTestContainer[];
+  __mvE2eContainers?: StartedTestContainer[];
 };
 
 /**
- * Starts Postgres and Redis, migrates as zoo_owner, gives zoo_api a login, then points
- * DATABASE_URL (zoo_api), DATABASE_MIGRATE_URL (zoo_owner) and REDIS_URL at them.
+ * Starts Postgres and Redis, migrates as mv_owner, gives mv_api a login, then points
+ * DATABASE_URL (mv_api), DATABASE_MIGRATE_URL (mv_owner) and REDIS_URL at them.
  */
 export default async function globalSetup(): Promise<void> {
   const [postgres, redis] = await Promise.all([
     new PostgreSqlContainer(POSTGRES_IMAGE)
-      .withUsername('zoo_owner')
-      .withPassword('zoo_owner')
-      .withDatabase('zoo_vision')
+      .withUsername('mv_owner')
+      .withPassword('mv_owner')
+      .withDatabase('magnivision')
       .start(),
     new RedisContainer(REDIS_IMAGE).start(),
   ]);
-  (globalThis as E2eGlobals).__zooE2eContainers = [postgres, redis];
+  (globalThis as E2eGlobals).__mvE2eContainers = [postgres, redis];
 
   const ownerUrl = postgres.getConnectionUri();
   await migrate(ownerUrl);
   await enableApiLogin(ownerUrl);
 
   const apiUrl = new URL(ownerUrl);
-  apiUrl.username = 'zoo_api';
-  apiUrl.password = 'zoo_api';
+  apiUrl.username = 'mv_api';
+  apiUrl.password = 'mv_api';
   process.env.DATABASE_MIGRATE_URL = ownerUrl;
   process.env.DATABASE_URL = apiUrl.toString();
   process.env.REDIS_URL = redis.getConnectionUrl();
@@ -63,18 +63,18 @@ async function migrate(ownerUrl: string): Promise<void> {
   }
 }
 
-// The db_roles migration creates zoo_api NOLOGIN and grants its rights; tests need it to log in.
+// The baseline migration creates mv_api NOLOGIN and grants its rights; tests need it to log in.
 async function enableApiLogin(ownerUrl: string): Promise<void> {
   const client = new Client({ connectionString: ownerUrl });
   await client.connect();
   try {
     await client.query(`DO $$
       BEGIN
-        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'zoo_api') THEN
-          CREATE ROLE zoo_api;
+        IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'mv_api') THEN
+          CREATE ROLE mv_api;
         END IF;
       END $$`);
-    await client.query(`ALTER ROLE zoo_api LOGIN PASSWORD 'zoo_api'`);
+    await client.query(`ALTER ROLE mv_api LOGIN PASSWORD 'mv_api'`);
   } finally {
     await client.end();
   }

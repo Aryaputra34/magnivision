@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { createValidator } from '@zoo-vision/contracts';
+import { createValidator } from '@magnivision/contracts';
 import Redis from 'ioredis';
 
 /** A stream message as JSON (see packages/contracts/envelope/message.schema.json). */

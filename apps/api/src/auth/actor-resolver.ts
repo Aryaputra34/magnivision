@@ -6,10 +6,10 @@ import type { Actor } from './actor';
 import { sha256hex } from './hash';
 import { SessionService } from './session.service';
 
-export const SESSION_COOKIE = 'zoo_session';
+export const SESSION_COOKIE = 'mv_session';
 
-/** `Bearer zv_...`, length-bounded before anything is hashed. */
-const BEARER = /^Bearer (zv_[A-Za-z0-9_-]{1,124})$/;
+/** `Bearer mv_...`, length-bounded before anything is hashed. */
+const BEARER = /^Bearer (mv_[A-Za-z0-9_-]{1,124})$/;
 
 /** What the resolver reads: a request, or a WebSocket handshake. */
 export type ResolveRequest = {

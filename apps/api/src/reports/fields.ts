@@ -1,4 +1,4 @@
-import type { JsonSchema, Registry } from '@zoo-vision/contracts';
+import type { JsonSchema, Registry } from '@magnivision/contracts';
 import { apiError } from '../common/errors';
 import { splitList } from './report-query';
 

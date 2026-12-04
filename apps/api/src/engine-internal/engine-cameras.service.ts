@@ -52,7 +52,7 @@ export class EngineCamerasService {
     const paths = mediamtxPaths(camera);
     const { MEDIAMTX_API_URL, MEDIAMTX_PASSWORD } = this.env;
     if (paths && MEDIAMTX_API_URL && MEDIAMTX_PASSWORD) {
-      return `rtsp://zoo:${encodeURIComponent(MEDIAMTX_PASSWORD)}@127.0.0.1:8554/${paths.engine}`;
+      return `rtsp://mv:${encodeURIComponent(MEDIAMTX_PASSWORD)}@127.0.0.1:8554/${paths.engine}`;
     }
     const useSub = camera.inferenceStream === 'SUB' && camera.subStreamUrlEnc;
     return this.cipher.decrypt(

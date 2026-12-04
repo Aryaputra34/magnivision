@@ -25,7 +25,7 @@ describe('OpenAPI document', () => {
   // Like the openapi script: the whole app, never initialised, so no Postgres or Redis is needed.
   beforeAll(async () => {
     const env = loadEnv({
-      DATABASE_URL: 'postgresql://zoo_api:x@127.0.0.1:1/zoo',
+      DATABASE_URL: 'postgresql://mv_api:x@127.0.0.1:1/magnivision',
       REDIS_URL: 'redis://127.0.0.1:1',
       CAMERA_URL_KEY: randomBytes(32).toString('base64'),
       ENGINE_TOKEN: 'swagger-spec-engine-token-0123456789abcdef',

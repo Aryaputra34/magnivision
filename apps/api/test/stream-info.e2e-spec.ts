@@ -11,7 +11,7 @@ import { validSettings } from './helpers/settings';
 import { flushRedis, resetDb } from './setup/db';
 
 const PASSWORD = 'mtx-test-pw-0123456789';
-const BASIC = `Basic ${Buffer.from(`zoo:${PASSWORD}`).toString('base64')}`;
+const BASIC = `Basic ${Buffer.from(`mv:${PASSWORD}`).toString('base64')}`;
 
 type Status = {
   ready: boolean;
@@ -108,53 +108,53 @@ describe('GET /cameras/:id/stream-info', () => {
 
   it('an H265 track gives codecWarning H265_BROWSER, H264 gives null; a path MediaMTX lacks is not ready', async () => {
     await make();
-    statuses.set('zv_cam_si', up('H265'));
+    statuses.set('mv_cam_si', up('H265'));
     const res = await info().expect(200);
     const [main, sub] = paths(res.body);
     expect(main).toMatchObject({
-      name: 'zv_cam_si',
+      name: 'mv_cam_si',
       stream: 'MAIN',
       ready: true,
       codecs: ['H265'],
       codecWarning: 'H265_BROWSER',
     });
     expect(sub).toMatchObject({
-      name: 'zv_cam_si_sub',
+      name: 'mv_cam_si_sub',
       stream: 'SUB',
       ready: false,
       codecs: [],
       codecWarning: null,
     });
 
-    statuses.set('zv_cam_si', up('H264'));
+    statuses.set('mv_cam_si', up('H264'));
     expect(paths((await info().expect(200)).body)[0].codecWarning).toBeNull();
   });
 
   it('the first call has no bitrate; a second one 10 s later with +5,000,000 bytes gives 4,000,000', async () => {
     await make();
-    statuses.set('zv_cam_si', up('H264', 1_000_000));
+    statuses.set('mv_cam_si', up('H264', 1_000_000));
     expect(paths((await info().expect(200)).body)[0].bitrateBps).toBeNull();
 
     now += 10_000;
-    statuses.set('zv_cam_si', up('H264', 6_000_000));
+    statuses.set('mv_cam_si', up('H264', 6_000_000));
     expect(paths((await info().expect(200)).body)[0].bitrateBps).toBe(
       4_000_000,
     );
 
     // two readings more than 120 s apart say nothing
     now += 200_000;
-    statuses.set('zv_cam_si', up('H264', 9_000_000));
+    statuses.set('mv_cam_si', up('H264', 9_000_000));
     expect(paths((await info().expect(200)).body)[0].bitrateBps).toBeNull();
   });
 
   it('only the recorded path carries estimatedBytes: bitrate / 8 x 86400 x retentionDays', async () => {
     await make({ recording: { retentionDays: 3 } });
-    statuses.set('zv_cam_si', up('H264', 0));
-    statuses.set('zv_cam_si_sub', up('H264', 0));
+    statuses.set('mv_cam_si', up('H264', 0));
+    statuses.set('mv_cam_si_sub', up('H264', 0));
     await info().expect(200);
     now += 10_000;
-    statuses.set('zv_cam_si', up('H264', 5_000_000));
-    statuses.set('zv_cam_si_sub', up('H264', 5_000_000));
+    statuses.set('mv_cam_si', up('H264', 5_000_000));
+    statuses.set('mv_cam_si_sub', up('H264', 5_000_000));
 
     const [main, sub] = paths((await info().expect(200)).body);
     expect(main).toMatchObject({ recorded: true, bitrateBps: 4_000_000 });

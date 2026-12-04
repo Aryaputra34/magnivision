@@ -38,12 +38,12 @@ const camera = (over: Partial<Camera> = {}): Camera => ({
 describe('wantedPaths', () => {
   it('MAIN recording, SUB inference with a sub URL: main records, sub is the engine path, neither is on demand', () => {
     const wanted = wantedPaths([camera({ inferenceStream: 'SUB' })], cipher, 7);
-    expect(wanted.get('zv_gate')).toMatchObject({
+    expect(wanted.get('mv_gate')).toMatchObject({
       source: 'rtsp://u:p@h/main',
       record: true,
       sourceOnDemand: false,
     });
-    expect(wanted.get('zv_gate_sub')).toMatchObject({
+    expect(wanted.get('mv_gate_sub')).toMatchObject({
       source: 'rtsp://u:p@h/sub',
       record: false,
       sourceOnDemand: false,
@@ -56,11 +56,11 @@ describe('wantedPaths', () => {
       cipher,
       7,
     );
-    expect(wanted.get('zv_gate')).toMatchObject({
+    expect(wanted.get('mv_gate')).toMatchObject({
       record: false,
       sourceOnDemand: false,
     });
-    expect(wanted.get('zv_gate_sub')).toMatchObject({
+    expect(wanted.get('mv_gate_sub')).toMatchObject({
       record: false,
       sourceOnDemand: true,
     });
@@ -70,9 +70,9 @@ describe('wantedPaths', () => {
     const c = camera({ recordingStream: 'SUB', subStreamUrlEnc: null });
     expect(mediamtxPaths(c)).toMatchObject({
       sub: null,
-      recorded: 'zv_gate',
+      recorded: 'mv_gate',
     });
-    expect(wantedPaths([c], cipher, 7).get('zv_gate')?.record).toBe(true);
+    expect(wantedPaths([c], cipher, 7).get('mv_gate')?.record).toBe(true);
   });
 
   it('FILE cameras have no paths', () => {
@@ -88,7 +88,7 @@ describe('wantedPaths', () => {
       cipher,
       7,
     );
-    expect([...wanted.keys()].sort()).toEqual(['zv_gate', 'zv_gate_sub']);
+    expect([...wanted.keys()].sort()).toEqual(['mv_gate', 'mv_gate_sub']);
     for (const conf of wanted.values()) {
       expect(conf).toEqual({
         source: 'publisher',
@@ -103,7 +103,7 @@ describe('wantedPaths', () => {
 
   it('retentionDays null takes the site default, 3 is 3d', () => {
     const wanted = (c: Camera, siteDays = 7) =>
-      wantedPaths([c], cipher, siteDays).get('zv_gate')?.recordDeleteAfter;
+      wantedPaths([c], cipher, siteDays).get('mv_gate')?.recordDeleteAfter;
     expect(wanted(camera())).toBe('7d');
     expect(wanted(camera(), 3)).toBe('3d');
     expect(wanted(camera({ retentionDays: 14 }), 3)).toBe('14d');
@@ -111,8 +111,8 @@ describe('wantedPaths', () => {
 });
 
 describe('isManaged', () => {
-  it('only zv_ names', () => {
-    expect(isManaged('zv_gate')).toBe(true);
+  it('only mv_ names', () => {
+    expect(isManaged('mv_gate')).toBe(true);
     expect(isManaged('feed_gate')).toBe(false);
     expect(isManaged('other_path')).toBe(false);
   });

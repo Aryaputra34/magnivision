@@ -81,7 +81,7 @@ describe('/media', () => {
     await resetDb();
     await flushRedis();
 
-    dir = await mkdtemp(join(tmpdir(), 'zoo-media-'));
+    dir = await mkdtemp(join(tmpdir(), 'mv-media-'));
     root = join(dir, 'snapshots');
     await mkdir(join(root, 'rec', '2026-10-14'), { recursive: true });
     await mkdir(join(dir, 'outside'), { recursive: true });
@@ -279,34 +279,34 @@ describe('/media', () => {
       const { url } = seen[0];
       expect(url.pathname).toBe('/get');
       expect(Object.fromEntries(url.searchParams)).toEqual({
-        path: 'zv_rec',
+        path: 'mv_rec',
         start: '2026-10-14T02:59:50.000Z', // 10 s before 03:00:00
         duration: '30', // 10 + 20
         format: 'mp4',
       });
       // a clip that is over can be cached by the browser, privately
       expect(res.headers['cache-control']).toBe('private, max-age=3600');
-      // playback wants the MediaMTX service password (user zoo)
+      // playback wants the MediaMTX service password (user mv)
       expect(seen[0].auth).toBe(
-        `Basic ${Buffer.from(`zoo:${MEDIAMTX_PASSWORD}`).toString('base64')}`,
+        `Basic ${Buffer.from(`mv:${MEDIAMTX_PASSWORD}`).toString('base64')}`,
       );
     });
 
-    it('GET /media/clips/:id for a camera that switched to SUB plays from zv_<id> (I5)', async () => {
+    it('GET /media/clips/:id for a camera that switched to SUB plays from mv_<id> (I5)', async () => {
       // the event was recorded on MAIN; the camera records the sub stream since
       await ownerQuery(
         `UPDATE "Camera" SET "subStreamUrlEnc" = 'enc', "recordingStream" = 'SUB' WHERE "id" = 'rec'`,
       );
       answer = (_req, res, entry) => {
-        const switched = entry.url.searchParams.get('path') === 'zv_rec_sub';
+        const switched = entry.url.searchParams.get('path') === 'mv_rec_sub';
         res.writeHead(switched ? 404 : 200, { 'Content-Type': 'video/mp4' });
         res.end(switched ? undefined : MP4);
       };
       try {
         await get('/media/clips/evt_old').expect(200);
         expect(seen.map((r) => r.url.searchParams.get('path'))).toEqual([
-          'zv_rec_sub',
-          'zv_rec',
+          'mv_rec_sub',
+          'mv_rec',
         ]);
       } finally {
         await ownerQuery(
@@ -372,7 +372,7 @@ describe('/media', () => {
     it('puts the recording path in the query as one encoded value', async () => {
       await get('/media/clips/evt_weird').expect(200);
       const params = seen[0].url.searchParams;
-      expect(params.get('path')).toBe('zv_we&x=1/../y z');
+      expect(params.get('path')).toBe('mv_we&x=1/../y z');
       expect(params.has('x')).toBe(false);
       expect([...params.keys()].sort()).toEqual([
         'duration',

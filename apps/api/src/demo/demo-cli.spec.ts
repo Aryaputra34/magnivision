@@ -17,7 +17,7 @@ describe('demo-seed command line', () => {
 
   // the addresses are never dialled: the command must refuse before it builds anything
   const env = (over: Record<string, string> = {}): NodeJS.ProcessEnv => ({
-    DATABASE_URL: 'postgresql://zoo_api:x@127.0.0.1:1/zoo',
+    DATABASE_URL: 'postgresql://mv_api:x@127.0.0.1:1/magnivision',
     REDIS_URL: 'redis://127.0.0.1:1',
     CAMERA_URL_KEY: randomBytes(32).toString('base64'),
     ENGINE_TOKEN: 'demo-cli-spec-engine-token-0123456789abcdef',
@@ -25,18 +25,18 @@ describe('demo-seed command line', () => {
     ...over,
   });
 
-  it('demo-seed without ZOO_DEMO=on exits 1 and touches nothing', async () => {
+  it('demo-seed without MV_DEMO=on exits 1 and touches nothing', async () => {
     expect(await runCli(['demo-seed'], env())).toBe(1);
-    expect(await runCli(['demo-seed'], env({ ZOO_DEMO: 'off' }))).toBe(1);
+    expect(await runCli(['demo-seed'], env({ MV_DEMO: 'off' }))).toBe(1);
 
-    expect(error).toHaveBeenCalledWith('demo-seed runs only with ZOO_DEMO=on');
+    expect(error).toHaveBeenCalledWith('demo-seed runs only with MV_DEMO=on');
     expect(createContext).not.toHaveBeenCalled();
   });
 
   it('demo-seed with a 9-character DEMO_PASSWORD exits 1', async () => {
     const code = await runCli(
       ['demo-seed'],
-      env({ ZOO_DEMO: 'on', DEMO_PASSWORD: '123456789' }),
+      env({ MV_DEMO: 'on', DEMO_PASSWORD: '123456789' }),
     );
 
     expect(code).toBe(1);

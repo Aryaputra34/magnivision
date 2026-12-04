@@ -1,5 +1,5 @@
 """
-Zoo & Safari Computer Vision engine entrypoint.
+MagniVision Computer Vision engine entrypoint.
 
 The engine reads its settings from the environment (core/env.py) and its cameras from the API, and refetches them
 on every `cfg:changed` notice. It publishes each camera's status and latest frame to Redis for the API.

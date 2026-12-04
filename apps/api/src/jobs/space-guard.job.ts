@@ -27,7 +27,7 @@ type Segment = { path: string; folder: string; mtimeMs: number; size: number };
 
 /**
  * The fallback when the recordings disk is nearly full: from 95% it deletes recording segments
- * (files directly in `zv_*` folders of RECORDINGS_DIR) older than 1 hour, oldest first, until the
+ * (files directly in `mv_*` folders of RECORDINGS_DIR) older than 1 hour, oldest first, until the
  * disk is below 90%. Nothing else is read or deleted: kept clips, snapshots and exports are
  * deliberate, and `feed_*` and any other folder are not ours. No database.
  */
@@ -115,7 +115,7 @@ export class SpaceGuardJob implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** The regular files directly in `zv_<id>` and `zv_<id>_sub` folders; a symlink or a sub-folder is not one. */
+  /** The regular files directly in `mv_<id>` and `mv_<id>_sub` folders; a symlink or a sub-folder is not one. */
   private async segments(root: string): Promise<Segment[]> {
     const out: Segment[] = [];
     for (const name of await dirs(root)) {

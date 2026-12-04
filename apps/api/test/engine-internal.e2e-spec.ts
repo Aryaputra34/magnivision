@@ -232,18 +232,18 @@ describe('engine internal routes', () => {
         ).body as { cameras: EngineCamera[] }
       ).cameras.map((c) => [c.id, c.sourceUrl]);
 
-    it('inferenceStream SUB with a sub URL → /zv_<id>_sub, and the URL parses back to user zoo and the exact password', async () => {
+    it('inferenceStream SUB with a sub URL → /mv_<id>_sub, and the URL parses back to user mv and the exact password', async () => {
       await make({ id: 'cam_a', inferenceStream: 'SUB' });
       const [[, sourceUrl]] = await urls();
-      expect(sourceUrl).toMatch(/\/zv_cam_a_sub$/);
+      expect(sourceUrl).toMatch(/\/mv_cam_a_sub$/);
       const parsed = new URL(sourceUrl);
       expect(parsed.hostname).toBe('127.0.0.1');
       expect(parsed.port).toBe('8554');
-      expect(decodeURIComponent(parsed.username)).toBe('zoo');
+      expect(decodeURIComponent(parsed.username)).toBe('mv');
       expect(decodeURIComponent(parsed.password)).toBe(PASSWORD);
     });
 
-    it('inferenceStream MAIN → /zv_<id>; SUB without a sub URL → main; a FILE camera keeps its file path', async () => {
+    it('inferenceStream MAIN → /mv_<id>; SUB without a sub URL → main; a FILE camera keeps its file path', async () => {
       await make({ id: 'cam_a' });
       await make({ id: 'cam_b', inferenceStream: 'SUB', subStreamUrl: null });
       await make({
@@ -253,8 +253,8 @@ describe('engine internal routes', () => {
         subStreamUrl: null,
       });
       const byId = Object.fromEntries(await urls()) as Record<string, string>;
-      expect(byId.cam_a).toMatch(/\/zv_cam_a$/);
-      expect(byId.cam_b).toMatch(/\/zv_cam_b$/);
+      expect(byId.cam_a).toMatch(/\/mv_cam_a$/);
+      expect(byId.cam_b).toMatch(/\/mv_cam_b$/);
       expect(byId.cam_c).toBe('sample_data/cars.mp4');
     });
   });

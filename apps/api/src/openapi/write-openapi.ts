@@ -16,7 +16,7 @@ import {
  */
 async function main(): Promise<void> {
   const env = loadEnv({
-    DATABASE_URL: 'postgresql://zoo_api:unused@127.0.0.1:1/zoo_vision',
+    DATABASE_URL: 'postgresql://mv_api:unused@127.0.0.1:1/magnivision',
     REDIS_URL: 'redis://127.0.0.1:1',
     CAMERA_URL_KEY: Buffer.alloc(32, 1).toString('base64'),
     ENGINE_TOKEN: 'openapi-script-engine-token-0123456789abcdef',

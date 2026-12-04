@@ -2,8 +2,8 @@ import Redis from 'ioredis';
 import { Client } from 'pg';
 
 /**
- * Runs one SQL statement (or a parameterless script) as zoo_owner, outside the app and its
- * zoo_api grants. Use it to seed and inspect rows. Returns the result rows.
+ * Runs one SQL statement (or a parameterless script) as mv_owner, outside the app and its
+ * mv_api grants. Use it to seed and inspect rows. Returns the result rows.
  */
 export async function ownerQuery(
   sql: string,

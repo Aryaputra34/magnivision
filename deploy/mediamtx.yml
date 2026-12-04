@@ -1,14 +1,14 @@
-# MediaMTX for Zoo Vision (https://github.com/bluenviron/mediamtx, tested with v1.21.1).
+# MediaMTX for MagniVision (https://github.com/bluenviron/mediamtx, tested with v1.21.1).
 # Only settings that differ from the MediaMTX defaults are listed.
 #
-# The API owns every path named zv_<cameraId> / zv_<cameraId>_sub: it adds, patches and deletes them
+# The API owns every path named mv_<cameraId> / mv_<cameraId>_sub: it adds, patches and deletes them
 # through the Control API (:9997) and turns recording on per path. Nothing else is written here for a camera.
-#   engine reads   rtsp://zoo:<MEDIAMTX_PASSWORD>@127.0.0.1:8554/zv_<id>
-#   clips          http://<host>:9996/get?path=zv_<id>&start=<RFC3339>&duration=<s>   (basic auth, user zoo)
+#   engine reads   rtsp://mv:<MEDIAMTX_PASSWORD>@127.0.0.1:8554/mv_<id>
+#   clips          http://<host>:9996/get?path=mv_<id>&start=<RFC3339>&duration=<s>   (basic auth, user mv)
 #   browser live   WHEP on :8889, only through Caddy's /media/webrtc (session checked); ICE over UDP 8189
 # Browsers play H.264 reliably; set the camera stream to H.264 rather than H.265.
 #
-# Auth: user `zoo` is the only identity with a password. Its password comes from the environment
+# Auth: user `mv` is the only identity with a password. Its password comes from the environment
 # (MTX_AUTHINTERNALUSERS_0_PASS, set from MEDIAMTX_PASSWORD), so it is not written in this file. Nothing on the
 # LAN reads video, plays back or uses the API without it. Localhost may publish and read the feed_* test paths.
 #
@@ -17,7 +17,7 @@
 
 authInternalUsers:
   # MUST stay the first entry: MTX_AUTHINTERNALUSERS_0_PASS fills its password.
-  - user: zoo
+  - user: mv
     pass: "UNCONFIGURED_DO_NOT_USE_RANDOM_SECRET_1a8f93e2b4c5d6e7f8"
     ips: []
     permissions:
@@ -41,20 +41,20 @@ hls: false
 srt: false
 moq: false
 
-# The ICE address the browser is told is set by MTX_WEBRTCADDITIONALHOSTS (compose: ZOO_SITE_ADDRESS).
+# The ICE address the browser is told is set by MTX_WEBRTCADDITIONALHOSTS (compose: MV_SITE_ADDRESS).
 webrtcLocalUDPAddress: :8189
 
 pathDefaults:
   # UDP drops packets under load and smears frames, both for the AI and in the recordings
   rtspTransport: tcp
-  # Recording is switched on per zv_ path by the API, from the camera's recording settings.
+  # Recording is switched on per mv_ path by the API, from the camera's recording settings.
   record: false
   recordPath: ./recordings/%path/%Y-%m-%d_%H-%M-%S-%f
   recordSegmentDuration: 10m
   recordDeleteAfter: 7d
 
 # Test feeds: runOnInit loops a local MP4 as a 24/7 RTSP feed. They never record. On the laptop, add a camera
-# in the web UI as RTSP with rtsp://127.0.0.1:8554/feed_<name>: it then goes through a zv_ path like a real one.
+# in the web UI as RTSP with rtsp://127.0.0.1:8554/feed_<name>: it then goes through a mv_ path like a real one.
 paths:
   feed_cashier:
     runOnInit: ffmpeg -re -stream_loop -1 -i "D:/WORK/video_demo/vlc-record-2026-10-02-19h41m49s-kasir.mp4-.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_cashier

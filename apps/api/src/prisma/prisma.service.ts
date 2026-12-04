@@ -3,7 +3,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { ENV, type Env } from '../config/env';
 import { PrismaClient } from '../generated/prisma/client';
 
-/** Prisma over node-postgres, connected as zoo_api (DATABASE_URL). Connects on first query. */
+/** Prisma over node-postgres, connected as mv_api (DATABASE_URL). Connects on first query. */
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleDestroy {
   constructor(@Inject(ENV) env: Env) {

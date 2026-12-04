@@ -42,7 +42,7 @@ describe('api tokens', () => {
 
   it('a created token authenticates GET /auth/me as {type: token, role}', async () => {
     const t = await mint('MANAGER');
-    expect(t.token).toMatch(/^zv_[A-Za-z0-9_-]{43}$/);
+    expect(t.token).toMatch(/^mv_[A-Za-z0-9_-]{43}$/);
     expect(t.prefix).toBe(t.token.slice(3, 11));
     expect(Object.keys(t).sort()).toEqual([
       'createdAt',
@@ -147,7 +147,7 @@ describe('api tokens', () => {
   it('"Bearer abc" gets 401 even with a valid session cookie', async () => {
     const { cookie } = await asRole(app, 'SUPERADMIN');
     await http().get('/api/v1/auth/me').set('Cookie', cookie).expect(200);
-    for (const header of ['Bearer abc', 'Bearer zv_unknown', 'Basic zv_x']) {
+    for (const header of ['Bearer abc', 'Bearer mv_unknown', 'Basic mv_x']) {
       await http()
         .get('/api/v1/auth/me')
         .set('Cookie', cookie)

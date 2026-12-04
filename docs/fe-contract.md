@@ -6,7 +6,7 @@ is right and this guide has a bug: tell the backend developer.
 
 ## 1. Versions
 
-A contract version is a git tag `contract-vX.Y` on `Aryaputra34/zoo-vision`. At a tag, three files are the
+A contract version is a git tag `contract-vX.Y` on `Aryaputra34/magnivision`. At a tag, three files are the
 contract:
 
 | File | What |
@@ -15,8 +15,8 @@ contract:
 | `packages/contracts/generated/web/index.d.ts` | The WebSocket message types, each use case's event, interval, settings and live types, as TypeScript, in one file with no imports |
 | `docs/fe-contract.md` | This guide, with a changelog entry per tag |
 
-In the frontend repo: `npm run contract:pull <tag | path to a local zoo-vision checkout>`. It fetches the
-three files from `https://raw.githubusercontent.com/Aryaputra34/zoo-vision/<tag>/...`, then runs orval. What is
+In the frontend repo: `npm run contract:pull <tag | path to a local magnivision checkout>`. It fetches the
+three files from `https://raw.githubusercontent.com/Aryaputra34/magnivision/<tag>/...`, then runs orval. What is
 committed on the frontend's `main` always comes from a tag; a local path is for quick iteration only.
 
 Rules: `v0.x` is Phase 3 in progress. A breaking change in `v0.x` is allowed only with a changelog entry
@@ -36,14 +36,14 @@ The browser talks to one address, served by Caddy:
 
 - The frontend needs **no backend URL and no secret**. Call your own origin, with the paths above.
 - **Never call the API from the Next.js server.** The session is a cookie in the browser; the server has none.
-- In development open `http://localhost:8080` (or your `ZOO_HTTP_PORT`), not `:3000`: cookies and the WebSocket
+- In development open `http://localhost:8080` (or your `MV_HTTP_PORT`), not `:3000`: cookies and the WebSocket
   only work through Caddy. See `docs/fe-dev-setup.md`.
 
 ## 3. Login and roles
 
 | Call | Answer |
 |---|---|
-| `POST /api/v1/auth/login` `{username, password}` | 200 `{id, username, name, role}` and a `zoo_session` cookie |
+| `POST /api/v1/auth/login` `{username, password}` | 200 `{id, username, name, role}` and a `mv_session` cookie |
 | `GET /api/v1/auth/check` | 204 with a session or API token, 401 `UNAUTHENTICATED` without (used by Caddy's `forward_auth` for WHEP) |
 | `GET /api/v1/auth/me` | 200 `{type: "user" \| "token", id, name, role}` |
 | `POST /api/v1/auth/logout` | 204, the cookie is cleared |
@@ -547,6 +547,15 @@ as `audit.notice` (`AuditNotice` in the types file). Show a toast; `auditId` is 
 MANAGER and SUPERADMIN sockets are in `managers`: a USER never receives it.
 
 ## 14. Changelog
+
+### v0.9 (Rebrand to MagniVision)
+
+- **Breaking (auth/cookie/token/paths):** Internal technical rebrand from `zoo-vision` to `magnivision`:
+  - Session cookie renamed `zoo_session` → `mv_session` (browsers simply re-login).
+  - API token prefix renamed `zv_` → `mv_` (OpenAPI `bearerFormat: "mv_ API token"`).
+  - MediaMTX path prefix renamed `zv_<cameraId>[_sub]` → `mv_<cameraId>[_sub]` (and WebRTC WHEP URLs `/media/webrtc/mv_<cameraId>/whep`).
+  - Packages renamed `@magnivision/contracts` and `@magnivision/api`; Compose project `magnivision`, DB `magnivision` (`mv_owner` / `mv_api`), env prefix `MV_*`, squashed baseline migration `20261204000000_init_magnivision`.
+  - No REST route paths or JSON payload schemas changed; existing frontend clients that use generated hooks and `camera.streams.webrtc.*` require only re-pulling `openapi.json` (and updating any hardcoded `zoo_session` / `zv_` references if present).
 
 ### v0.8 (Phase P2B — Public Integration OpenAPI & Webhooks)
 

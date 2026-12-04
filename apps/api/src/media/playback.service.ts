@@ -94,10 +94,10 @@ export class PlaybackService {
       upstream = await fetch(url, {
         signal: request.signal,
         redirect: 'error',
-        // MediaMTX's playback needs the service password (user `zoo`)
+        // MediaMTX's playback needs the service password (user `mv`)
         headers: this.env.MEDIAMTX_PASSWORD
           ? {
-              Authorization: `Basic ${Buffer.from(`zoo:${this.env.MEDIAMTX_PASSWORD}`).toString('base64')}`,
+              Authorization: `Basic ${Buffer.from(`mv:${this.env.MEDIAMTX_PASSWORD}`).toString('base64')}`,
             }
           : undefined,
       });

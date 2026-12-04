@@ -87,7 +87,7 @@ describe('PinJob: kept clips', () => {
   });
 
   const start = async (env: Record<string, string> = {}) => {
-    dir = await mkdtemp(join(tmpdir(), 'zoo-pin-'));
+    dir = await mkdtemp(join(tmpdir(), 'mv-pin-'));
     evidenceDir = join(dir, 'evidence');
     app = await createTestApp({
       EVIDENCE_DIR: evidenceDir,
@@ -124,17 +124,17 @@ describe('PinJob: kept clips', () => {
     expect(Buffer.compare(bytes, MP4)).toBe(0);
   });
 
-  it('404 on both zv_<id> and zv_<id>_sub → NO_RECORDING, no file', async () => {
+  it('404 on both mv_<id> and mv_<id>_sub → NO_RECORDING, no file', async () => {
     await start();
     await queue('evt_none');
     answer = () => 404;
     await tick();
     expect(await row('evt_none')).toMatchObject({ status: 'NO_RECORDING' });
-    expect(seen).toEqual(['zv_pin_cam', 'zv_pin_cam_sub']);
+    expect(seen).toEqual(['mv_pin_cam', 'mv_pin_cam_sub']);
     expect(await readdir(dir)).toEqual([]);
   });
 
-  it('404 on zv_<id> and 400 on a never-recorded zv_<id>_sub (MediaMTX 1.21) → NO_RECORDING, not a retry', async () => {
+  it('404 on mv_<id> and 400 on a never-recorded mv_<id>_sub (MediaMTX 1.21) → NO_RECORDING, not a retry', async () => {
     await start();
     await queue('evt_400');
     answer = (path) => (path.endsWith('_sub') ? 400 : 404);
@@ -145,15 +145,15 @@ describe('PinJob: kept clips', () => {
     });
   });
 
-  it('camera now records SUB: 404 on zv_<id>_sub, 200 on zv_<id> → KEPT', async () => {
+  it('camera now records SUB: 404 on mv_<id>_sub, 200 on mv_<id> → KEPT', async () => {
     await start();
     await ownerQuery(
       `UPDATE "Camera" SET "subStreamUrlEnc" = 'enc', "recordingStream" = 'SUB' WHERE "id" = 'pin_cam'`,
     );
     await queue('evt_sub');
-    answer = (path) => (path === 'zv_pin_cam_sub' ? 404 : 200);
+    answer = (path) => (path === 'mv_pin_cam_sub' ? 404 : 200);
     await tick();
-    expect(seen).toEqual(['zv_pin_cam_sub', 'zv_pin_cam']);
+    expect(seen).toEqual(['mv_pin_cam_sub', 'mv_pin_cam']);
     expect(await row('evt_sub')).toMatchObject({ status: 'KEPT' });
   });
 
@@ -192,7 +192,7 @@ describe('PinJob: kept clips', () => {
       // the log names the host, never the recording path or the time window
       const logged = warn.mock.calls.map((c) => String(c[0])).join('\n');
       expect(logged).toMatch(/answered 500/);
-      expect(logged).not.toMatch(/zv_|start=/);
+      expect(logged).not.toMatch(/mv_|start=/);
     } finally {
       warn.mockRestore();
     }

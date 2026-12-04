@@ -3,7 +3,7 @@ import { isTimeZone, loadEnv } from './env';
 
 const key = randomBytes(32);
 const required = {
-  DATABASE_URL: 'postgresql://zoo_api:secret-db-pw@localhost:5432/zoo_vision',
+  DATABASE_URL: 'postgresql://mv_api:secret-db-pw@localhost:5432/magnivision',
   REDIS_URL: 'redis://:secret-redis-pw@localhost:6379/0',
   CAMERA_URL_KEY: key.toString('base64'),
   ENGINE_TOKEN: 'e'.repeat(32),
@@ -191,7 +191,7 @@ describe('loadEnv', () => {
 
   it('never echoes secret values in the error', () => {
     const message = errorOf({
-      DATABASE_URL: 'mysql://root:secret-db-pw@localhost/zoo',
+      DATABASE_URL: 'mysql://root:secret-db-pw@localhost/magnivision',
       REDIS_URL: required.REDIS_URL,
       CAMERA_URL_KEY: randomBytes(16).toString('base64') + 'secret',
     });

@@ -1,4 +1,4 @@
-import { createValidator, type Validator } from '@zoo-vision/contracts';
+import { createValidator, type Validator } from '@magnivision/contracts';
 import { restrictedChanges } from './restricted-changes';
 
 const validator = createValidator();

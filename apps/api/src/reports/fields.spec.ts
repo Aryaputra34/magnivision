@@ -1,4 +1,4 @@
-import { loadRegistry } from '@zoo-vision/contracts';
+import { loadRegistry } from '@magnivision/contracts';
 import { allowedDataField } from './fields';
 
 const registry = loadRegistry();

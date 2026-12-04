@@ -6,7 +6,7 @@ import type { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ApiTokenDto, CreatedApiTokenDto } from './dto/api-token.dto';
 
-export const TOKEN_PREFIX = 'zv_';
+export const TOKEN_PREFIX = 'mv_';
 /** 32 random bytes as base64url is 43 characters; anything much longer is not ours. */
 export const MAX_TOKEN_LENGTH = 128;
 const LAST_USED_REFRESH_MS = 60_000;

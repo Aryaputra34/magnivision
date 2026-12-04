@@ -4,9 +4,9 @@ import {
   loadRegistry,
   type Registry,
   type Validator,
-} from '@zoo-vision/contracts';
+} from '@magnivision/contracts';
 
-/** The use case contracts from @zoo-vision/contracts, loaded once per process. */
+/** The use case contracts from @magnivision/contracts, loaded once per process. */
 @Injectable()
 export class ContractsService {
   readonly registry: Registry = loadRegistry();

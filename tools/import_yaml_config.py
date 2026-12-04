@@ -8,7 +8,7 @@ Each camera gets the settings the engine would run today: rule file, then inline
 `roi`, merged as BasePipeline does. Keys the use case's settings schema doesn't define are dropped and
 reported as JSON pointers. Stream URLs are masked in all output; the token is never printed.
 
-    export ZOO_API_TOKEN=zv_...      # a SUPERADMIN API token (not needed for --dry-run)
+    export MV_API_TOKEN=mv_...      # a SUPERADMIN API token (not needed for --dry-run)
     uv run tools/import_yaml_config.py --cameras services/engine/configs/cameras.yaml
     uv run tools/import_yaml_config.py --cameras services/engine/configs/cameras.yaml.example --dry-run
     uv run tools/import_yaml_config.py --cameras cameras.yaml --api http://127.0.0.1:3001
@@ -240,9 +240,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="print the payloads, send nothing")
     args = ap.parse_args(argv)
 
-    token = os.environ.get("ZOO_API_TOKEN", "")
+    token = os.environ.get("MV_API_TOKEN", "")
     if not args.dry_run and not token:
-        print("ZOO_API_TOKEN is not set (a SUPERADMIN API token); use --dry-run to preview", file=sys.stderr)
+        print("MV_API_TOKEN is not set (a SUPERADMIN API token); use --dry-run to preview", file=sys.stderr)
         return 2
 
     cams = (yaml.safe_load(args.cameras.read_text(encoding="utf-8")) or {}).get("cameras") or []

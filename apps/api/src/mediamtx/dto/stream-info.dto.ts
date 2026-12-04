@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class StreamPathInfoDto {
-  @ApiProperty({ example: 'zv_gate' })
+  @ApiProperty({ example: 'mv_gate' })
   name!: string;
 
   @ApiProperty({ enum: ['MAIN', 'SUB'], enumName: 'StreamChoice' })

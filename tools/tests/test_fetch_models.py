@@ -74,4 +74,4 @@ def test_repo_manifest_is_well_formed():
     assert entries and len({e.file for e in entries}) == len(entries)
     for e in entries:
         assert re.fullmatch(r"[0-9a-f]{64}", e.sha256) and e.size > 0
-        assert e.url == f"https://github.com/Aryaputra34/zoo-vision/releases/download/models-v1/{e.file}"
+        assert e.url == f"https://github.com/Aryaputra34/magnivision/releases/download/models-v1/{e.file}"

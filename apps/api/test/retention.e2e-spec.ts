@@ -67,7 +67,7 @@ describe('RetentionJob: what it deletes and what it leaves', () => {
   beforeEach(async () => {
     await resetDb();
     await flushRedis();
-    dir = await mkdtemp(join(tmpdir(), 'zoo-retention-'));
+    dir = await mkdtemp(join(tmpdir(), 'mv-retention-'));
     app = await createTestApp({
       SNAPSHOT_DIR: at('snapshots'),
       EVIDENCE_DIR: at('evidence'),
@@ -198,23 +198,23 @@ describe('RetentionJob: what it deletes and what it leaves', () => {
     ]);
   });
 
-  it('zv_gone/ (no camera) old segment deleted, folder removed; zv_<existing>/ and feed_x/ untouched', async () => {
+  it('mv_gone/ (no camera) old segment deleted, folder removed; mv_<existing>/ and feed_x/ untouched', async () => {
     await addCamera('live');
-    await put(at('recordings/zv_gone/a.mp4'), 10);
-    await put(at('recordings/zv_gone_sub/old.mp4'), 10);
-    await put(at('recordings/zv_gone_sub/new.mp4'), 1);
-    await put(at('recordings/zv_live/a.mp4'), 10);
-    await put(at('recordings/zv_live_sub/a.mp4'), 10);
+    await put(at('recordings/mv_gone/a.mp4'), 10);
+    await put(at('recordings/mv_gone_sub/old.mp4'), 10);
+    await put(at('recordings/mv_gone_sub/new.mp4'), 1);
+    await put(at('recordings/mv_live/a.mp4'), 10);
+    await put(at('recordings/mv_live_sub/a.mp4'), 10);
     await put(at('recordings/feed_x/a.mp4'), 10);
     await tick();
     expect((await readdir(at('recordings'))).sort()).toEqual([
       'feed_x',
-      'zv_gone_sub',
-      'zv_live',
-      'zv_live_sub',
+      'mv_gone_sub',
+      'mv_live',
+      'mv_live_sub',
     ]);
-    expect(await readdir(at('recordings/zv_gone_sub'))).toEqual(['new.mp4']);
-    expect(existsSync(at('recordings/zv_live/a.mp4'))).toBe(true);
+    expect(await readdir(at('recordings/mv_gone_sub'))).toEqual(['new.mp4']);
+    expect(existsSync(at('recordings/mv_live/a.mp4'))).toBe(true);
   });
 
   it('deletes WebhookDelivery rows older than 7 days and keeps recent ones', async () => {

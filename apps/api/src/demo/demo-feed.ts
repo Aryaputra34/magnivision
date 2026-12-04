@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Logger } from '@nestjs/common';
-import { createValidator } from '@zoo-vision/contracts';
+import { createValidator } from '@magnivision/contracts';
 import Redis from 'ioredis';
 import type { EngineCamera } from '../engine-internal/engine-cameras.service';
 import { DEMO_GROUP } from './demo-cameras';

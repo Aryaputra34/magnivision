@@ -1,4 +1,4 @@
-import type { EventMessage } from '@zoo-vision/contracts';
+import type { EventMessage } from '@magnivision/contracts';
 import { Subject } from 'rxjs';
 import type { IngestCommit, IngestService } from '../ingest/ingest.service';
 import type { PrismaService } from '../prisma/prisma.service';

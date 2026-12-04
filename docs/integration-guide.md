@@ -12,7 +12,7 @@ MagniVision publishes a dedicated Integration OpenAPI specification containing o
 - **OpenAPI JSON:** `GET /api/integration-docs-json`
 - **Static repository copy:** [`apps/api/openapi-integration.json`](../apps/api/openapi-integration.json)
 
-Access is controlled by `SWAGGER` (`ZOO_SWAGGER` in `deploy/.env`):
+Access is controlled by `SWAGGER` (`MV_SWAGGER` in `deploy/.env`):
 
 | `SWAGGER` mode | `/api/integration-docs*` | `/api/docs*` (Full API) |
 |---|---|---|
@@ -27,7 +27,7 @@ Access is controlled by `SWAGGER` (`ZOO_SWAGGER` in `deploy/.env`):
 Create an API token as `SUPERADMIN` via `POST /api/v1/api-tokens` and send it as a Bearer header:
 
 ```http
-Authorization: Bearer zv_...
+Authorization: Bearer mv_...
 ```
 
 - **`USER` token (recommended for read-only consumers):** can read cameras, live camera status, use-case catalog, events, intervals, reports, and download event snapshots (`/media/snapshots/...`). Cannot mutate resources or manage webhooks.
@@ -38,7 +38,7 @@ Authorization: Bearer zv_...
 Webhook payloads and `GET /api/v1/events` return a relative `snapshotUrl` (e.g. `/media/snapshots/cam_gate_01/2026-12-03/evt_....jpg`). Prepend your MagniVision base URL and attach your Bearer token:
 
 ```bash
-curl -H "Authorization: Bearer zv_your_token" \
+curl -H "Authorization: Bearer mv_your_token" \
   https://magnivision.local/media/snapshots/cam_gate_01/2026-12-03/evt_01.jpg \
   -o snapshot.jpg
 ```
@@ -73,7 +73,7 @@ Empty arrays match everything. Non-empty filters are combined with logical `AND`
 
 - Only `http://` and `https://` URLs without embedded credentials are allowed.
 - Cloud metadata, link-local, and unspecified IP ranges (`169.254.0.0/16`, `100.64.0.0/10`, `fe80::/10`, `0.0.0.0/8`, `::`) and HTTP redirects (`3xx`) are always blocked.
-- Private LAN receivers (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`) are blocked by default; for on-premise ERP/POS receivers on the internal LAN, set `ZOO_WEBHOOK_ALLOW_PRIVATE_LAN=true` in `deploy/.env`.
+- Private LAN receivers (`10/8`, `172.16/12`, `192.168/16`, `fc00::/7`) are blocked by default; for on-premise ERP/POS receivers on the internal LAN, set `MV_WEBHOOK_ALLOW_PRIVATE_LAN=true` in `deploy/.env`.
 
 ---
 

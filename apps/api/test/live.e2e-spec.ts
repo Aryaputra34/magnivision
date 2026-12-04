@@ -128,10 +128,10 @@ describe('WebSocket gateway at /ws', () => {
 
   it('no cookie, a dead session, or only a Bearer token → connect_error UNAUTHENTICATED', async () => {
     expect(await refusal({})).toBe('UNAUTHENTICATED');
-    expect(await refusal({ Cookie: 'zoo_session=not-a-session' })).toBe(
+    expect(await refusal({ Cookie: 'mv_session=not-a-session' })).toBe(
       'UNAUTHENTICATED',
     );
-    expect(await refusal({ Authorization: 'Bearer zv_abcdef' })).toBe(
+    expect(await refusal({ Authorization: 'Bearer mv_abcdef' })).toBe(
       'UNAUTHENTICATED',
     );
   });
@@ -140,7 +140,7 @@ describe('WebSocket gateway at /ws', () => {
     const { cookie, user } = await asRole(app, 'USER');
     const socket = await connect({
       Cookie: cookie,
-      Authorization: 'Bearer zv_abcdef',
+      Authorization: 'Bearer mv_abcdef',
     });
     expect(socket.connected).toBe(true);
     expect(await members('alerts')).toContain(user.id);
@@ -250,7 +250,7 @@ describe('WebSocket gateway at /ws', () => {
     // the same user on another device, and another user
     const sibling = await connect(
       {
-        Cookie: `zoo_session=${await app.get(SessionService).create(user.id, {})}`,
+        Cookie: `mv_session=${await app.get(SessionService).create(user.id, {})}`,
       },
       'sibling',
     );
@@ -280,8 +280,8 @@ describe('WebSocket gateway at /ws', () => {
   it("changing the password ends the user's other sessions' sockets, not this session's", async () => {
     const user = await seedUser(app, 'USER');
     const sessions = app.get(SessionService);
-    const here = `zoo_session=${await sessions.create(user.id, {})}`;
-    const elsewhere = `zoo_session=${await sessions.create(user.id, {})}`;
+    const here = `mv_session=${await sessions.create(user.id, {})}`;
+    const elsewhere = `mv_session=${await sessions.create(user.id, {})}`;
     const mine = await connect({ Cookie: here }, 'mine');
     const theirs = await connect({ Cookie: elsewhere }, 'theirs');
 

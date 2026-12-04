@@ -65,7 +65,7 @@ describe('PDF export jobs', () => {
     await flushRedis();
     answer = 200;
     posted = [];
-    dir = await mkdtemp(join(tmpdir(), 'zoo-exports-'));
+    dir = await mkdtemp(join(tmpdir(), 'mv-exports-'));
     const port = (gotenberg.address() as AddressInfo).port;
     app = await createTestApp({
       EXPORTS_DIR: dir,

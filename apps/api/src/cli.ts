@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { PrismaPg } from '@prisma/adapter-pg';
+import Redis from 'ioredis';
 import { normalizeUsername } from './auth/auth.service';
 import { hashPassword, MIN_PASSWORD_LENGTH } from './auth/password';
 import { PrismaClient } from './generated/prisma/client';
@@ -33,14 +34,36 @@ export async function createSuperadmin(
   return user.id;
 }
 
+/** Resets an existing user's password and returns its id. */
+export async function resetPassword(
+  prisma: PrismaClient,
+  input: { username: string; password: string },
+): Promise<string> {
+  const username = normalizeUsername(input.username);
+  if (!username) throw new Error('username is required');
+  if (input.password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(
+      `password must be at least ${MIN_PASSWORD_LENGTH} characters`,
+    );
+  }
+  const user = await prisma.user.findUnique({ where: { username } });
+  if (!user) throw new Error(`user "${username}" not found`);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await hashPassword(input.password) },
+  });
+  return user.id;
+}
+
 function arg(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
   return i >= 0 ? args[i + 1] : undefined;
 }
 
 const USAGE = [
-  'usage: ZOO_ADMIN_PASSWORD=... node dist/cli.js create-superadmin --username <u> --name <n>',
-  '       ZOO_DEMO=on DEMO_PASSWORD=... node dist/cli.js demo-seed',
+  'usage: MV_ADMIN_PASSWORD=... node dist/cli.js create-superadmin --username <u> --name <n>',
+  '       MV_ADMIN_PASSWORD=... node dist/cli.js reset-password --username <u>',
+  '       MV_DEMO=on DEMO_PASSWORD=... node dist/cli.js demo-seed',
   '       node dist/cli.js demo-feed [--backfill-days N]',
 ].join('\n');
 
@@ -50,11 +73,11 @@ async function createSuperadminCommand(
 ): Promise<number> {
   const username = arg(args, '--username');
   const name = arg(args, '--name');
-  const password = env.ZOO_ADMIN_PASSWORD;
+  const password = env.MV_ADMIN_PASSWORD;
   const databaseUrl = env.DATABASE_URL;
   if (!username || !name || !password || !databaseUrl) {
     console.error(
-      `${USAGE}\nDATABASE_URL and ZOO_ADMIN_PASSWORD must be set in the environment.`,
+      `${USAGE}\nDATABASE_URL and MV_ADMIN_PASSWORD must be set in the environment.`,
     );
     return 1;
   }
@@ -72,13 +95,73 @@ async function createSuperadminCommand(
   }
 }
 
+async function clearAuthRedisState(
+  redisUrl: string,
+  userId: string,
+  username: string,
+): Promise<void> {
+  const redis = new Redis(redisUrl, {
+    maxRetriesPerRequest: 1,
+    connectTimeout: 3000,
+    lazyConnect: true,
+  });
+  try {
+    await redis.connect();
+    const userKey = `usess:${userId}`;
+    const hashes = await redis.smembers(userKey);
+    const keys = [
+      ...hashes.map((h) => `sess:${h}`),
+      userKey,
+      `loginfail:${normalizeUsername(username)}`,
+    ];
+    await redis.del(...keys);
+  } catch (err) {
+    console.warn(
+      `password updated, but failed to clear Redis sessions/lockout: ${(err as Error).message}`,
+    );
+  } finally {
+    redis.disconnect();
+  }
+}
+
+async function resetPasswordCommand(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+): Promise<number> {
+  const username = arg(args, '--username');
+  const password = env.MV_ADMIN_PASSWORD;
+  const databaseUrl = env.DATABASE_URL;
+  if (!username || !password || !databaseUrl) {
+    console.error(
+      `${USAGE}\nDATABASE_URL and MV_ADMIN_PASSWORD must be set in the environment.`,
+    );
+    return 1;
+  }
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: databaseUrl }),
+  });
+  try {
+    const userId = await resetPassword(prisma, { username, password });
+    if (env.REDIS_URL) {
+      await clearAuthRedisState(env.REDIS_URL, userId, username);
+    }
+    console.log(userId);
+    return 0;
+  } catch (err) {
+    console.error((err as Error).message);
+    return 1;
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
 /**
- * Creates the demo cameras and users. Refuses unless ZOO_DEMO=on, so known-password users cannot
+ * Creates the demo cameras and users. Refuses unless MV_DEMO=on, so known-password users cannot
  * appear on a real site by accident, and refuses a short DEMO_PASSWORD, both before anything is built.
  */
 async function demoSeedCommand(env: NodeJS.ProcessEnv): Promise<number> {
-  if (env.ZOO_DEMO !== 'on') {
-    console.error('demo-seed runs only with ZOO_DEMO=on');
+  if (env.MV_DEMO !== 'on') {
+    console.error('demo-seed runs only with MV_DEMO=on');
     return 1;
   }
   const password = env.DEMO_PASSWORD ?? '';
@@ -168,6 +251,8 @@ export async function runCli(
   switch (command) {
     case 'create-superadmin':
       return createSuperadminCommand(rest, env);
+    case 'reset-password':
+      return resetPasswordCommand(rest, env);
     case 'demo-seed':
       return demoSeedCommand(env);
     case 'demo-feed':

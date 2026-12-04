@@ -1,4 +1,4 @@
-import { createValidator, loadRegistry } from '@zoo-vision/contracts';
+import { createValidator, loadRegistry } from '@magnivision/contracts';
 import type { EngineCamera } from '../engine-internal/engine-cameras.service';
 import { DEMO_CAMERAS } from './demo-cameras';
 import {

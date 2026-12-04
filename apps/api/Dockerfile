@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 # Build context is the repository root (the API depends on packages/contracts):
-#   docker build -f apps/api/Dockerfile -t zoo-vision-api:dev .
+#   docker build -f apps/api/Dockerfile -t magnivision-api:dev .
 # The same image runs the API (default CMD) and the one-shot migration:
-#   npx prisma migrate deploy   (with DATABASE_MIGRATE_URL for zoo_owner)
+#   npx prisma migrate deploy   (with DATABASE_MIGRATE_URL for mv_owner)
 
 FROM node:22-bookworm-slim AS build
 # Prisma's schema engine (prisma migrate) needs OpenSSL

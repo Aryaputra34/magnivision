@@ -111,8 +111,8 @@ describe('toCameraView', () => {
 
   it('liveUrls: main and sub WHEP paths for every role; null for FILE, disabled, or without MediaMTX', () => {
     const live = {
-      main: '/media/webrtc/zv_cam_a/whep',
-      sub: '/media/webrtc/zv_cam_a_sub/whep',
+      main: '/media/webrtc/mv_cam_a/whep',
+      sub: '/media/webrtc/mv_cam_a_sub/whep',
     };
     for (const role of ['USER', 'MANAGER', 'SUPERADMIN'] as const) {
       expect(toCameraView(camera, role, cipher, true)).toMatchObject({
@@ -134,15 +134,15 @@ describe('toCameraView', () => {
     }
   });
 
-  it('recordingPath is derived: zv_<id>, the sub path when SUB records, null with recording off or FILE', () => {
+  it('recordingPath is derived: mv_<id>, the sub path when SUB records, null with recording off or FILE', () => {
     const path = (c: CameraWithUseCases) =>
       (
         toCameraView(c, 'MANAGER', cipher, true) as {
           recordingPath: string | null;
         }
       ).recordingPath;
-    expect(path(camera)).toBe('zv_cam_a');
-    expect(path({ ...camera, recordingStream: 'SUB' })).toBe('zv_cam_a_sub');
+    expect(path(camera)).toBe('mv_cam_a');
+    expect(path({ ...camera, recordingStream: 'SUB' })).toBe('mv_cam_a_sub');
     expect(path({ ...camera, recordingEnabled: false })).toBeNull();
     expect(path({ ...camera, sourceType: 'FILE' })).toBeNull();
   });

@@ -21,7 +21,7 @@ const live = (): Resolved => ({ actor, sessionHash: 'h'.repeat(64) });
 
 describe('authorizeHandshake', () => {
   it('Origin http://evil.test with Host localhost:8080 → FORBIDDEN_ORIGIN; same host or no Origin → allowed', async () => {
-    const headers = { host: 'localhost:8080', cookie: 'zoo_session=tok' };
+    const headers = { host: 'localhost:8080', cookie: 'mv_session=tok' };
 
     expect(
       await authorizeHandshake(
@@ -63,7 +63,7 @@ describe('authorizeHandshake', () => {
           {
             headers: {
               host: 'localhost:8080',
-              cookie: 'zoo_session=t',
+              cookie: 'mv_session=t',
               origin,
             },
           },
@@ -79,7 +79,7 @@ describe('authorizeHandshake', () => {
       {
         headers: {
           host: 'localhost:8080',
-          cookie: 'zoo_session=t',
+          cookie: 'mv_session=t',
           origin: 'http://evil.test',
         },
       },
@@ -88,20 +88,20 @@ describe('authorizeHandshake', () => {
     expect(r.seen).toHaveLength(0);
   });
 
-  it('passes only the zoo_session cookie on, and never an Authorization header', async () => {
+  it('passes only the mv_session cookie on, and never an Authorization header', async () => {
     const r = resolver(live());
     await authorizeHandshake(
       {
         headers: {
           host: 'h',
-          cookie: 'a=1; zoo_session=abc%2Fdef; b=2',
-          authorization: 'Bearer zv_sometoken',
+          cookie: 'a=1; mv_session=abc%2Fdef; b=2',
+          authorization: 'Bearer mv_sometoken',
         },
       },
       r,
     );
     expect(r.seen).toEqual([
-      { headers: {}, cookies: { zoo_session: 'abc/def' } },
+      { headers: {}, cookies: { mv_session: 'abc/def' } },
     ]);
   });
 
@@ -112,13 +112,13 @@ describe('authorizeHandshake', () => {
     });
     expect(
       await authorizeHandshake(
-        { headers: { host: 'h', authorization: 'Bearer zv_x' } },
+        { headers: { host: 'h', authorization: 'Bearer mv_x' } },
         r,
       ),
     ).toEqual({ error: 'UNAUTHENTICATED' });
     expect(
       await authorizeHandshake(
-        { headers: { host: 'h', cookie: 'other=1; zoo_session' } },
+        { headers: { host: 'h', cookie: 'other=1; mv_session' } },
         r,
       ),
     ).toEqual({ error: 'UNAUTHENTICATED' });
@@ -126,7 +126,7 @@ describe('authorizeHandshake', () => {
 
     expect(
       await authorizeHandshake(
-        { headers: { host: 'h', cookie: 'zoo_session=dead' } },
+        { headers: { host: 'h', cookie: 'mv_session=dead' } },
         resolver(null),
       ),
     ).toEqual({ error: 'UNAUTHENTICATED' });
@@ -135,7 +135,7 @@ describe('authorizeHandshake', () => {
   it('an actor without a session hash (an API token) is not accepted', async () => {
     expect(
       await authorizeHandshake(
-        { headers: { host: 'h', cookie: 'zoo_session=t' } },
+        { headers: { host: 'h', cookie: 'mv_session=t' } },
         resolver({ actor, sessionHash: null }),
       ),
     ).toEqual({ error: 'UNAUTHENTICATED' });

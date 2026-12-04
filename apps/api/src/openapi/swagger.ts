@@ -24,20 +24,16 @@ export function swaggerConfig(
   return new DocumentBuilder()
     .setTitle(`${appName} API`)
     .setVersion('1')
-    .addCookieAuth(
-      'zoo_session',
-      { type: 'apiKey', in: 'cookie' },
-      'zoo_session',
-    )
+    .addCookieAuth('mv_session', { type: 'apiKey', in: 'cookie' }, 'mv_session')
     .addBearerAuth(
       {
         type: 'http',
         scheme: 'bearer',
-        bearerFormat: 'zv_ API token',
+        bearerFormat: 'mv_ API token',
       },
       'bearer',
     )
-    .addSecurityRequirements('zoo_session')
+    .addSecurityRequirements('mv_session')
     .addSecurityRequirements('bearer')
     .build();
 }
@@ -205,7 +201,7 @@ export function createIntegrationOpenApiDocument(
       description: [
         'Public REST & Webhook integration endpoints for third-party systems (ERP, POS, BI).',
         '',
-        'Authentication uses a Bearer API token (`Authorization: Bearer zv_...`) or session cookie:',
+        'Authentication uses a Bearer API token (`Authorization: Bearer mv_...`) or session cookie:',
         '- `USER` API tokens have read-only access to cameras, status, use cases, events, intervals, and reports.',
         '- `MANAGER` (or `SUPERADMIN`) tokens can also manage and test webhook endpoints.',
         '',

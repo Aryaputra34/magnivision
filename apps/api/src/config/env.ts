@@ -2,7 +2,7 @@
 export const ENV = Symbol('ENV');
 
 export type Env = Readonly<{
-  /** Postgres as `zoo_api`. The Prisma CLI uses DATABASE_MIGRATE_URL (prisma.config.ts). */
+  /** Postgres as `mv_api`. The Prisma CLI uses DATABASE_MIGRATE_URL (prisma.config.ts). */
   DATABASE_URL: string;
   REDIS_URL: string;
   /** AES-256 key for the stored camera stream URLs (decoded from base64). */
@@ -42,7 +42,7 @@ export type Env = Readonly<{
   RECORDINGS_DIR: string;
   /** MediaMTX's Control API, e.g. http://host.docker.internal:9997; unset: no path sync, no live video. */
   MEDIAMTX_API_URL: string | undefined;
-  /** The password of MediaMTX's user `zoo` (Control API, playback). Required with MEDIAMTX_API_URL. */
+  /** The password of MediaMTX's user `mv` (Control API, playback). Required with MEDIAMTX_API_URL. */
   MEDIAMTX_PASSWORD: string | undefined;
   /** Allow webhook delivery to RFC1918/ULA private LAN addresses (on-prem client systems). */
   WEBHOOK_ALLOW_PRIVATE_LAN: boolean;

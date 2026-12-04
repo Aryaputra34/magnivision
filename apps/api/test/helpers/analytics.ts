@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { ownerQuery } from '../setup/db';
 
 /**
- * Report test data, inserted as zoo_owner (so no app is needed and a 200,000-row table is one
+ * Report test data, inserted as mv_owner (so no app is needed and a 200,000-row table is one
  * statement). Times are anything Postgres reads as a timestamptz, e.g. ISO strings.
  */
 

@@ -25,7 +25,7 @@ def test_pipeline_processes_frames(fake_yolo, use_case):
 
 
 def test_gate_without_plate_model_runs_without_anpr(fake_yolo, monkeypatch, tmp_path):
-    monkeypatch.setenv("ZOO_MODELS_DIR", str(tmp_path))  # empty folder: the plate model is missing
+    monkeypatch.setenv("MV_MODELS_DIR", str(tmp_path))  # empty folder: the plate model is missing
     settings = example_dict("vehicle_gate")
     settings["anpr"] = {"enabled": True, "model_path": "missing/license_plate_detector.onnx"}
     pipeline = make_pipeline("vehicle_gate", settings)

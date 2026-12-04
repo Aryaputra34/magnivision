@@ -129,7 +129,7 @@ def test_gate_tracker_tuning_builds_a_new_tracker(fake_yolo):
 
 def test_gate_anpr_change_rebuilds_the_engine_and_keeps_the_plate_cache(fake_yolo, monkeypatch, tmp_path):
     (tmp_path / "license_plate_detector.onnx").write_bytes(b"")
-    monkeypatch.setenv("ZOO_MODELS_DIR", str(tmp_path))
+    monkeypatch.setenv("MV_MODELS_DIR", str(tmp_path))
     p = make_pipeline("vehicle_gate")
     assert p.anpr_engine is None
     p.vehicle_plates[1] = {"plate_text": "B 1234 XY"}

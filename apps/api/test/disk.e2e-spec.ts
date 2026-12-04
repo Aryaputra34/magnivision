@@ -28,7 +28,7 @@ describe('DiskJob: one event per crossing', () => {
   beforeAll(async () => {
     await resetDb();
     await flushRedis();
-    dir = await mkdtemp(join(tmpdir(), 'zoo-disk-'));
+    dir = await mkdtemp(join(tmpdir(), 'mv-disk-'));
     // the four folders on one disk: it must be counted once
     app = await createTestApp({
       RECORDINGS_DIR: dir,

@@ -60,7 +60,7 @@ describe('health, env and Swagger', () => {
         .expect(200);
       const doc = res.body as OpenApiDoc;
       expect(Object.keys(doc.components.securitySchemes)).toEqual(
-        expect.arrayContaining(['zoo_session', 'bearer']),
+        expect.arrayContaining(['mv_session', 'bearer']),
       );
     } finally {
       await pub.close();

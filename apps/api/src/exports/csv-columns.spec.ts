@@ -1,4 +1,4 @@
-import { loadRegistry } from '@zoo-vision/contracts';
+import { loadRegistry } from '@magnivision/contracts';
 import { eventColumns, summaryColumns } from './csv-columns';
 
 const registry = loadRegistry();

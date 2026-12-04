@@ -4,7 +4,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './app';
 import { ownerQuery, resetDb } from './setup/db';
 
-describe('zoo_api database rights', () => {
+describe('mv_api database rights', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
 
@@ -34,13 +34,13 @@ describe('zoo_api database rights', () => {
     `DELETE FROM "Metric"`,
     `UPDATE "CameraUseCaseConfigVersion" SET "note" = 'x'`,
     `UPDATE "WebhookDelivery" SET "status" = 'DELIVERED'`,
-  ])('zoo_api cannot run: %s', async (sql) => {
+  ])('mv_api cannot run: %s', async (sql) => {
     await expect(prisma.$executeRawUnsafe(sql)).rejects.toThrow(
       /permission denied/,
     );
   });
 
-  it('zoo_api can close an interval and overwrite a metric value', async () => {
+  it('mv_api can close an interval and overwrite a metric value', async () => {
     await ownerQuery(
       `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc", "updatedAt")
        VALUES ('cam-1', 'Cam 1', 'FILE', 'enc', now())`,
@@ -64,7 +64,7 @@ describe('zoo_api database rights', () => {
     ).resolves.toBe(1);
   });
 
-  it('zoo_api cannot rewrite the cameraId of append-only rows by renaming a camera', async () => {
+  it('mv_api cannot rewrite the cameraId of append-only rows by renaming a camera', async () => {
     await ownerQuery(
       `INSERT INTO "Camera" ("id", "name", "sourceType", "mainStreamUrlEnc", "updatedAt")
        VALUES ('cam-1', 'Cam 1', 'FILE', 'enc', now())`,
@@ -84,13 +84,13 @@ describe('zoo_api database rights', () => {
     expect(rows).toEqual([{ cameraId: 'cam-1' }]);
   });
 
-  it('every application table grants SELECT to zoo_api', async () => {
+  it('every application table grants SELECT to mv_api', async () => {
     const rows = (await ownerQuery(
       `WITH app_tables AS MATERIALIZED (
          SELECT tablename AS t FROM pg_tables
           WHERE schemaname = 'public' AND tablename <> '_prisma_migrations')
        SELECT t FROM app_tables
-        WHERE NOT has_table_privilege('zoo_api', format('public.%I', t), 'SELECT')`,
+        WHERE NOT has_table_privilege('mv_api', format('public.%I', t), 'SELECT')`,
     )) as { t: string }[];
     expect(rows.map((r) => r.t)).toEqual([]);
   });

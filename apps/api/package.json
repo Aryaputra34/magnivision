@@ -1,7 +1,7 @@
 {
-  "name": "@zoo-vision/api",
+  "name": "@magnivision/api",
   "version": "0.1.0",
-  "description": "Zoo Vision backend API: users, cameras, configs and the Redis stream ingest",
+  "description": "MagniVision backend API: users, cameras, configs, webhooks and the Redis stream ingest",
   "private": true,
   "license": "UNLICENSED",
   "engines": {
@@ -39,7 +39,7 @@
     "@nestjs/websockets": "^11.2.7",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
-    "@zoo-vision/contracts": "file:../../packages/contracts",
+    "@magnivision/contracts": "file:../../packages/contracts",
     "bcrypt": "^6.0.0",
     "bullmq": "^6.7.10",
     "class-transformer": "^0.5.1",

@@ -10,7 +10,7 @@ import { PrismaService } from '../../src/prisma/prisma.service';
 type TestApp = INestApplication<App>;
 export type SeededUser = { id: string; username: string; password: string };
 
-/** Inserts a user (as zoo_api, like the app). Defaults: random username and password, active. */
+/** Inserts a user (as mv_api, like the app). Defaults: random username and password, active. */
 export async function seedUser(
   app: TestApp,
   role: Role,
@@ -46,8 +46,8 @@ export async function login(
     .send({ username, password })
     .expect(200);
   const cookies = res.headers['set-cookie'] as unknown as string[];
-  const session = cookies.find((c) => c.startsWith('zoo_session='));
-  if (!session) throw new Error('login set no zoo_session cookie');
+  const session = cookies.find((c) => c.startsWith('mv_session='));
+  if (!session) throw new Error('login set no mv_session cookie');
   return session.split(';')[0];
 }
 
@@ -58,5 +58,5 @@ export async function asRole(
 ): Promise<{ cookie: string; user: SeededUser }> {
   const user = await seedUser(app, role);
   const token = await app.get(SessionService).create(user.id, {});
-  return { cookie: `zoo_session=${token}`, user };
+  return { cookie: `mv_session=${token}`, user };
 }

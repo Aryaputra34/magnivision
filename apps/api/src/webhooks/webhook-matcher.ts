@@ -1,4 +1,4 @@
-import type { EventMessage } from '@zoo-vision/contracts';
+import type { EventMessage } from '@magnivision/contracts';
 import type { Severity } from '../generated/prisma/enums';
 
 const SEVERITY_RANK: Record<Severity, number> = {

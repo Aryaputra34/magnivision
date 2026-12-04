@@ -117,9 +117,9 @@ describe('Swagger & Integration OpenAPI modes', () => {
       .expect(201);
     const adminToken = (createdAdminToken.body as { token: string }).token;
     await docs(app).set('Authorization', `Bearer ${adminToken}`).expect(200);
-    await docs(app).set('Authorization', 'Bearer zv_wrong').expect(404);
+    await docs(app).set('Authorization', 'Bearer mv_wrong').expect(404);
     await integrationDocs(app)
-      .set('Authorization', 'Bearer zv_wrong')
+      .set('Authorization', 'Bearer mv_wrong')
       .expect(404);
 
     // the UI page is guarded the same way

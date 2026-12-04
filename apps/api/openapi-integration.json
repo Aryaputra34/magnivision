@@ -1652,7 +1652,7 @@
   },
   "info": {
     "title": "MagniVision Integration API",
-    "description": "Public REST & Webhook integration endpoints for third-party systems (ERP, POS, BI).\n\nAuthentication uses a Bearer API token (`Authorization: Bearer zv_...`) or session cookie:\n- `USER` API tokens have read-only access to cameras, status, use cases, events, intervals, and reports.\n- `MANAGER` (or `SUPERADMIN`) tokens can also manage and test webhook endpoints.\n\nWebhook deliveries send JSON with `payloadVersion: 1`, filter `eventTypes` using qualified `<useCase>.<type>` names,\nand include `X-Webhook-Id`, `X-Event-Id`, `X-Webhook-Timestamp` (unix ms), and\n`X-Signature-256: sha256=<hmac_sha256(secret, \"${timestamp}.${rawBody}\")>`.",
+    "description": "Public REST & Webhook integration endpoints for third-party systems (ERP, POS, BI).\n\nAuthentication uses a Bearer API token (`Authorization: Bearer mv_...`) or session cookie:\n- `USER` API tokens have read-only access to cameras, status, use cases, events, intervals, and reports.\n- `MANAGER` (or `SUPERADMIN`) tokens can also manage and test webhook endpoints.\n\nWebhook deliveries send JSON with `payloadVersion: 1`, filter `eventTypes` using qualified `<useCase>.<type>` names,\nand include `X-Webhook-Id`, `X-Event-Id`, `X-Webhook-Timestamp` (unix ms), and\n`X-Signature-256: sha256=<hmac_sha256(secret, \"${timestamp}.${rawBody}\")>`.",
     "version": "1",
     "contact": {}
   },
@@ -1665,14 +1665,14 @@
   "servers": [],
   "components": {
     "securitySchemes": {
-      "zoo_session": {
+      "mv_session": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "zoo_session"
+        "name": "mv_session"
       },
       "bearer": {
         "scheme": "bearer",
-        "bearerFormat": "zv_ API token",
+        "bearerFormat": "mv_ API token",
         "type": "http"
       }
     },
@@ -1920,7 +1920,7 @@
           "main": {
             "type": "string",
             "description": "WHEP URL of the main stream, behind Caddy and a session.",
-            "example": "/media/webrtc/zv_gate/whep"
+            "example": "/media/webrtc/mv_gate/whep"
           },
           "sub": {
             "type": "string",
@@ -2015,7 +2015,7 @@
           "recordingPath": {
             "type": "string",
             "nullable": true,
-            "description": "The MediaMTX path being recorded (zv_<id>, or zv_<id>_sub), derived from the recording settings. Null for FILE cameras or with recording off."
+            "description": "The MediaMTX path being recorded (mv_<id>, or mv_<id>_sub), derived from the recording settings. Null for FILE cameras or with recording off."
           },
           "inferenceStream": {
             "allOf": [
@@ -3062,7 +3062,7 @@
   },
   "security": [
     {
-      "zoo_session": []
+      "mv_session": []
     },
     {
       "bearer": []

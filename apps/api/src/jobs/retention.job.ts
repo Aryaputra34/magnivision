@@ -29,8 +29,8 @@ const WEBHOOK_DELIVERY_DAYS = 7;
 /** A download takes at most 2 minutes and a PDF call 1, so a `.part` this old belongs to no running job. */
 const PART_STALE_MS = HOUR_MS;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** `zv_<id>` and `zv_<id>_sub`, the MediaMTX paths the API creates; `feed_*` and the rest never match. */
-export const RECORDED = /^zv_([A-Za-z0-9_-]+?)(_sub)?$/;
+/** `mv_<id>` and `mv_<id>_sub`, the MediaMTX paths the API creates; `feed_*` and the rest never match. */
+export const RECORDED = /^mv_([A-Za-z0-9_-]+?)(_sub)?$/;
 
 type Counts = { deleted: number; failed: number; error?: string };
 
@@ -269,7 +269,7 @@ export class RetentionJob implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** I6: `zv_<id>[_sub]` folders whose camera is gone: files past the recording retention, then the folder. */
+  /** I6: `mv_<id>[_sub]` folders whose camera is gone: files past the recording retention, then the folder. */
   private async deletedCameras(now: Date, s: SiteSettings): Promise<Counts> {
     const c: Counts = { deleted: 0, failed: 0 };
     const known = new Set(

@@ -1,5 +1,5 @@
 """
-Standalone Video File Tester for Zoo Vision Pipelines.
+Standalone Video File Tester for MagniVision Pipelines.
 Play any .mp4 video file, visualize detections, area headcount, or tripwires in real time.
 
 Usage Examples:
@@ -238,7 +238,7 @@ def test_video(
         logger.info(f"[RECORDING] Output will be saved to: {save_output} (@ {writer_fps:.1f} FPS)")
 
     gui_enabled = not no_gui
-    window_name = f"Zoo Vision - {pipeline.camera_name}"
+    window_name = f"MagniVision - {pipeline.camera_name}"
     clicked_points = []
 
     if gui_enabled:
@@ -362,7 +362,7 @@ def test_video(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Test Zoo Vision Pipelines on an MP4 video file")
+    parser = argparse.ArgumentParser(description="Test MagniVision Pipelines on an MP4 video file")
     parser.add_argument("--video", required=True, help="Path to .mp4 video file")
     parser.add_argument(
         "--pipeline",

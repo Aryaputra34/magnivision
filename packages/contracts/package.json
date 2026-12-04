@@ -1,8 +1,8 @@
 {
-  "name": "@zoo-vision/contracts",
+  "name": "@magnivision/contracts",
   "version": "0.1.0",
   "private": true,
-  "description": "JSON Schemas for the Zoo Vision stream messages and per-use-case settings, with generated TypeScript and Pydantic models",
+  "description": "JSON Schemas for the MagniVision stream messages and per-use-case settings, with generated TypeScript and Pydantic models",
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "engines": {

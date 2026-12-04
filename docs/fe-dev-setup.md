@@ -14,19 +14,19 @@ Then work on the dashboard with `npm run dev` and hot reload.
 1. Clone both repos **side by side**:
 
    ```bash
-   git clone https://github.com/Aryaputra34/zoo-vision.git
-   git clone <the frontend repo> zoo-vision-fe
+   git clone https://github.com/Aryaputra34/magnivision.git
+   git clone <the frontend repo> magnivision-fe
    ```
 
 2. Copy the demo environment file:
 
    ```bash
-   cd zoo-vision/deploy
+   cd magnivision/deploy
    cp .env.demo.example .env
    ```
 
    Every secret in it is fixed and public. It is for your machine only, never for a real site. Caddy is
-   published on `127.0.0.1` (`ZOO_BIND_ADDR`), so other machines on your network cannot log in with the demo
+   published on `127.0.0.1` (`MV_BIND_ADDR`), so other machines on your network cannot log in with the demo
    passwords; set it to `0.0.0.0` only to show the demo to a colleague.
 
 3. Start the backend:
@@ -42,7 +42,7 @@ Then work on the dashboard with `npm run dev` and hot reload.
 4. Start the dashboard, in the frontend repo:
 
    ```bash
-   cd ../../zoo-vision-fe
+   cd ../../magnivision-fe
    npm install
    npm run dev
    ```
@@ -69,7 +69,7 @@ The demo stack runs without MediaMTX: `camera.liveUrls` is `null`, and clips ans
 The frontend shows the synthetic stills from `/cameras/:id/frame` and exercises the status lifecycles.
 
 To develop or test live WebRTC video with the dashboard:
-1. Start MediaMTX natively from the `zoo-vision` root:
+1. Start MediaMTX natively from the `magnivision` root:
    ```powershell
    $env:MTX_AUTHINTERNALUSERS_0_PASS = "0b9751a1f5b01012172a17bf7c9564d1881bb12d27639ecc"
    $env:MTX_APIADDRESS = ":9890"; $env:MTX_PLAYBACKADDRESS = ":9891"
@@ -77,8 +77,8 @@ To develop or test live WebRTC video with the dashboard:
    ```
 2. Set the MediaMTX variables in `deploy/.env`:
    ```
-   ZOO_MEDIAMTX_API_URL=http://host.docker.internal:9890
-   ZOO_MEDIAMTX_PLAYBACK_URL=http://host.docker.internal:9891
+   MV_MEDIAMTX_API_URL=http://host.docker.internal:9890
+   MV_MEDIAMTX_PLAYBACK_URL=http://host.docker.internal:9891
    MEDIAMTX_PASSWORD=0b9751a1f5b01012172a17bf7c9564d1881bb12d27639ecc
    ```
 3. Restart the API (`docker compose up -d api`). Camera views now populate `liveUrls: {main, sub}`, and WHEP
@@ -89,7 +89,7 @@ To develop or test live WebRTC video with the dashboard:
 `docker compose up -d --build` also starts `gotenberg`, the container that prints the PDF reports (Exports page).
 Its image, `gotenberg/gotenberg:8.38.1`, is about 1.7 GB, so the first start downloads it. Nothing is set in `.env`:
 the API finds it at `http://gotenberg:3000`. A PDF of the demo's history is made in a few seconds. If you set
-`ZOO_GOTENBERG_URL=` (empty) in `deploy/.env`, creating a PDF answers 503 `UNAVAILABLE` and the page should say the
+`MV_GOTENBERG_URL=` (empty) in `deploy/.env`, creating a PDF answers 503 `UNAVAILABLE` and the page should say the
 PDF service is off.
 
 The demo has no MediaMTX, so a warning event's kept clip becomes `NO_RECORDING` (it still keeps its snapshot). The
@@ -100,7 +100,7 @@ time zone and retention days are in the Site settings page (`GET/PATCH /api/v1/s
 | Address | What |
 |---|---|
 | http://localhost:8080 | The dashboard and the API |
-| http://localhost:8080/api/docs | Swagger UI (`ZOO_SWAGGER=public` in the demo file) |
+| http://localhost:8080/api/docs | Swagger UI (`MV_SWAGGER=public` in the demo file) |
 | http://localhost:8080/api/docs-json | The OpenAPI document |
 | `docker compose logs -f demo-feed` | What the demo feed is doing |
 
@@ -112,17 +112,17 @@ stay in `deploy/data/snapshots`). The next `docker compose up -d --build` seeds 
 
 ## Troubleshooting
 
-- **A port is in use.** Set it in `deploy/.env`: `ZOO_HTTP_PORT` (Caddy, 8080), `ZOO_API_PORT` (the API on the
-  loopback, 3001) or `ZOO_REDIS_PORT` (Redis on the loopback, 6379). If you change `ZOO_HTTP_PORT`, open that port.
-  Change `ZOO_WEB_UPSTREAM` too when `next dev` is not on port 3000, and start it with the same port.
+- **A port is in use.** Set it in `deploy/.env`: `MV_HTTP_PORT` (Caddy, 8080), `MV_API_PORT` (the API on the
+  loopback, 3001) or `MV_REDIS_PORT` (Redis on the loopback, 6379). If you change `MV_HTTP_PORT`, open that port.
+  Change `MV_WEB_UPSTREAM` too when `next dev` is not on port 3000, and start it with the same port.
 - **`/` shows 502.** Caddy cannot reach `next dev`. Start `npm run dev` and check the port.
 - **Login works but you are sent back to the login page.** You opened `:3000` instead of `:8080`, or
-  `ZOO_COOKIE_SECURE` is not `false`.
+  `MV_COOKIE_SECURE` is not `false`.
 - **`host.docker.internal` on Linux.** The compose file maps it to the host for Caddy (`extra_hosts`), so it needs
   no change. If `/` still answers 502, check that `next dev` listens on all interfaces
   (`npm run dev -- -H 0.0.0.0`) and that a firewall allows the Docker bridge to reach the port.
 - **Nothing shows in the pages.** `docker compose ps` should list `demo-seed` as exited 0 and `demo-feed` as
-  running. `docker compose logs demo-seed` says why a seed failed (`ZOO_DEMO=on` and a `DEMO_PASSWORD` of at least
+  running. `docker compose logs demo-seed` says why a seed failed (`MV_DEMO=on` and a `DEMO_PASSWORD` of at least
   10 characters are required).
-- **Wrong project.** Containers are named `zoo-vision-<service>-1`. Another stack on the same machine needs its
+- **Wrong project.** Containers are named `magnivision-<service>-1`. Another stack on the same machine needs its
   own `COMPOSE_PROJECT_NAME`.

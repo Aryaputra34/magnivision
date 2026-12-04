@@ -15,7 +15,7 @@ describe('resolveSnapshot', () => {
   let root: string;
 
   beforeAll(async () => {
-    base = await realpath(await mkdtemp(join(tmpdir(), 'zoo-snap-')));
+    base = await realpath(await mkdtemp(join(tmpdir(), 'mv-snap-')));
     root = join(base, 'snapshots');
     await mkdir(join(root, 'cam1', '2026-10-14'), { recursive: true });
     await mkdir(join(base, 'outside'), { recursive: true });

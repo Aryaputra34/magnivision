@@ -1,7 +1,7 @@
 [project]
-name = "zoo-vision-engine"
+name = "magnivision-engine"
 version = "0.1.0"
-description = "Zoo Vision AI engine: per-camera YOLO + ByteTrack pipelines"
+description = "MagniVision AI engine: per-camera YOLO + ByteTrack pipelines"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     # from the prototype's requirements.txt

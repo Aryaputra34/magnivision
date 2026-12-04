@@ -15,7 +15,7 @@ describe('Postgres down', () => {
     live = await createTestApp();
     // same Redis (so the session is valid), but nothing listens on this Postgres port
     down = await createTestApp({
-      DATABASE_URL: 'postgresql://zoo_api:x@127.0.0.1:1/zoo',
+      DATABASE_URL: 'postgresql://mv_api:x@127.0.0.1:1/magnivision',
     });
   });
 

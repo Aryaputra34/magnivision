@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import Redis from 'ioredis';
 import { io, type Socket } from 'socket.io-client';
 import { App } from 'supertest/types';
-import type { BoxesMessage } from '@zoo-vision/contracts';
+import type { BoxesMessage } from '@magnivision/contracts';
 import { ContractsService } from '../src/contracts/contracts.service';
 import { REDIS } from '../src/redis/redis.constants';
 import { createTestApp, listenTestApp } from './app';

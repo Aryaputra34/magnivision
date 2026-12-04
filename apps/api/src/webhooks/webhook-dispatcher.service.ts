@@ -5,7 +5,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import type { EventMessage } from '@zoo-vision/contracts';
+import type { EventMessage } from '@magnivision/contracts';
 import type { Subscription } from 'rxjs';
 import { IngestService, type IngestCommit } from '../ingest/ingest.service';
 import { PrismaService } from '../prisma/prisma.service';

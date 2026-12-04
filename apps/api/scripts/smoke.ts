@@ -44,8 +44,8 @@ async function checkSocket(): Promise<void> {
   }
   const cookie = (login.headers.getSetCookie() ?? [])
     .map((c) => c.split(';')[0])
-    .find((c) => c.startsWith('zoo_session='));
-  if (!cookie) fail(`login as ${username}`, 'no zoo_session cookie');
+    .find((c) => c.startsWith('mv_session='));
+  if (!cookie) fail(`login as ${username}`, 'no mv_session cookie');
 
   const snapshot = await new Promise<string>((resolve) => {
     const socket = io(baseUrl, {

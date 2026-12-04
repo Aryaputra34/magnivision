@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { EventMessage } from '@zoo-vision/contracts';
+import type { EventMessage } from '@magnivision/contracts';
 import type { Severity } from '../generated/prisma/enums';
 
 export const WEBHOOK_PAYLOAD_VERSION = 1;

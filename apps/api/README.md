@@ -1,6 +1,6 @@
-# @zoo-vision/api
+# @magnivision/api
 
-The Zoo Vision backend: NestJS 11 + Prisma 7 on Postgres 17 and Redis 7.4. Routes live under
+The MagniVision backend: NestJS 11 + Prisma 7 on Postgres 17 and Redis 7.4. Routes live under
 `/api/v1/...`; the health check is `GET /api/health`; Swagger is at `/api/docs` (JSON at
 `/api/docs-json`) according to `SWAGGER` (below).
 
@@ -20,7 +20,7 @@ Checked at boot: the app refuses to start and lists every bad variable.
 
 | Variable | Meaning |
 |---|---|
-| `DATABASE_URL` | Postgres as the `zoo_api` role (the running API) |
+| `DATABASE_URL` | Postgres as the `mv_api` role (the running API) |
 | `REDIS_URL` | `redis://[:password@]host:port/db` |
 | `CAMERA_URL_KEY` | base64 of 32 random bytes (`openssl rand -base64 32`); encrypts stored camera stream URLs |
 | `ENGINE_TOKEN` | at least 32 characters (`openssl rand -hex 32`); the engine sends it as `Authorization: Bearer` to `/internal/engine/*` |
@@ -37,7 +37,7 @@ Checked at boot: the app refuses to start and lists every bad variable.
 | `SNAPSHOT_DIR` | default `/data/snapshots`: where the engine writes event JPEGs; retention deletes expired ones here, served at `/media/snapshots/...` |
 | `MEDIAMTX_PLAYBACK_URL` | optional http(s) URL of MediaMTX's playback server; unset: `/media/clips/:eventId` answers `RECORDING_NOT_AVAILABLE` |
 
-The Prisma CLI reads only `DATABASE_MIGRATE_URL` (Postgres as the owner role `zoo_owner`), from
+The Prisma CLI reads only `DATABASE_MIGRATE_URL` (Postgres as the owner role `mv_owner`), from
 `prisma.config.ts`. The running API never has the owner password.
 
 ## Endpoints
@@ -132,11 +132,11 @@ See [`docs/integration-guide.md`](../../docs/integration-guide.md) for integrato
 For frontend development without a GPU (profile `demo` in `deploy/`; see `docs/fe-dev-setup.md`):
 
 ```
-ZOO_DEMO=on DEMO_PASSWORD=... node dist/cli.js demo-seed        # five cameras (engine group demo), three users
+MV_DEMO=on DEMO_PASSWORD=... node dist/cli.js demo-seed        # five cameras (engine group demo), three users
 node dist/cli.js demo-feed --backfill-days 14                    # plays the engine: history, live, status, frames
 ```
 
-`demo-seed` refuses unless `ZOO_DEMO=on`, so known-password users cannot appear on a real site by accident, and
+`demo-seed` refuses unless `MV_DEMO=on`, so known-password users cannot appear on a real site by accident, and
 refuses a `DEMO_PASSWORD` shorter than 10 characters. It is idempotent: existing users and cameras are skipped.
 `demo-feed` reads `REDIS_URL`, `API_URL`, `ENGINE_TOKEN`, `SNAPSHOT_DIR` and `DEMO_SEED` (default 42; its fake
 opening hours use `Asia/Jakarta`), writes the history once per Redis volume (key `demo:backfilled`) and stops cleanly on SIGINT.
@@ -157,7 +157,7 @@ npm run test:e2e     # needs Docker: Testcontainers starts Postgres and Redis
 ```
 
 The e2e global setup starts `postgres:17.11-alpine` and `redis:7.4.11-alpine`, runs
-`prisma migrate deploy` as `zoo_owner`, gives the `zoo_api` role a login and points
+`prisma migrate deploy` as `mv_owner`, gives the `mv_api` role a login and points
 `DATABASE_URL` at it. Helpers: `test/app.ts` (`createTestApp(env?)`) and `test/setup/db.ts`
 (`resetDb`, `ownerQuery`, `flushRedis`).
 
@@ -174,19 +174,19 @@ With `deploy/docker-compose.override.yml` the compose Postgres is on `127.0.0.1:
 
 ```
 # bash
-DATABASE_MIGRATE_URL=postgresql://zoo_owner:<POSTGRES_PASSWORD>@127.0.0.1:5433/zoo_vision \
+DATABASE_MIGRATE_URL=postgresql://mv_owner:<POSTGRES_PASSWORD>@127.0.0.1:5433/magnivision \
   npx prisma migrate dev --create-only --name <change>
 # PowerShell
-$env:DATABASE_MIGRATE_URL = "postgresql://zoo_owner:<POSTGRES_PASSWORD>@127.0.0.1:5433/zoo_vision"
+$env:DATABASE_MIGRATE_URL = "postgresql://mv_owner:<POSTGRES_PASSWORD>@127.0.0.1:5433/magnivision"
 npx prisma migrate dev --create-only --name <change>
 ```
 
 `--create-only` writes `prisma/migrations/<timestamp>_<change>/migration.sql` without applying it. Read
 the SQL, add grants if needed (below), then run `npx prisma migrate dev` to apply it and regenerate the
 client. Run `npm run test:e2e`: its setup applies every migration to a fresh database and connects as
-`zoo_api`, so missing grants show up there. Commit `schema.prisma` and the migration folder together.
+`mv_api`, so missing grants show up there. Commit `schema.prisma` and the migration folder together.
 
-**Rule: every migration that adds a table also adds its `GRANT`s for `zoo_api`.** Prisma does not
+**Rule: every migration that adds a table also adds its `GRANT`s for `mv_api`.** Prisma does not
 diff grants, so write them by hand in the same migration (see `*_db_roles`). `Event`, `AuditLog`,
 `LoginLog` and `DeadEvent` stay SELECT + INSERT only; `Interval` and `Metric` allow UPDATE only on
 the columns listed there. `test/append-only.e2e-spec.ts` fails if a table has no SELECT grant. New
@@ -252,7 +252,7 @@ changes live, so saving settings does not restart its stream.
 Build from the repository root (the image includes `packages/contracts`):
 
 ```
-docker build -f apps/api/Dockerfile -t zoo-vision-api:dev .
+docker build -f apps/api/Dockerfile -t magnivision-api:dev .
 ```
 
 ## Run it with Compose
@@ -261,4 +261,4 @@ docker build -f apps/api/Dockerfile -t zoo-vision-api:dev .
 [`deploy/README.md`](../../deploy/README.md) for the secrets and the laptop (no GPU) command, and
 [`docs/10_LOCAL_QUICKSTART.md`](../../docs/10_LOCAL_QUICKSTART.md) for creating the first superadmin and importing
 cameras. The CLI inside the image: `node dist/cli.js create-superadmin --username admin --name "..."` with
-`ZOO_ADMIN_PASSWORD` in the environment.
+`MV_ADMIN_PASSWORD` in the environment.

@@ -1,5 +1,5 @@
 """
-Universal Model Exporter CLI for Zoo & Vision Pipelines.
+Universal Model Exporter CLI for MagniVision Pipelines.
 Supports exporting YOLO models (.pt) to ONNX, OpenVINO, TensorRT, TorchScript, and TFLite.
 Supports interactive terminal menu or direct command-line arguments.
 

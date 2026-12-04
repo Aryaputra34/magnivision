@@ -96,7 +96,7 @@ describe('ingest: entries survive a database outage exactly once', () => {
   });
 
   it('a revoked grant holds entries until the grant is back, then they land once', async () => {
-    await ownerQuery('REVOKE INSERT ON "Event" FROM zoo_api');
+    await ownerQuery('REVOKE INSERT ON "Event" FROM mv_api');
     try {
       const events = [eventMsg(), eventMsg()];
       for (const msg of events) await xadd(msg); // before the consumer starts: one read takes both
@@ -111,7 +111,7 @@ describe('ingest: entries survive a database outage exactly once', () => {
       expect(await count('DeadEvent')).toBe(0);
       expect(await count('Event')).toBe(0);
 
-      await ownerQuery('GRANT INSERT ON "Event" TO zoo_api');
+      await ownerQuery('GRANT INSERT ON "Event" TO mv_api');
       await drained();
 
       const stored = (await ownerQuery(
@@ -123,7 +123,7 @@ describe('ingest: entries survive a database outage exactly once', () => {
       expect(await count('DeadEvent')).toBe(0);
     } finally {
       // TRUNCATE between tests does not restore grants
-      await ownerQuery('GRANT INSERT ON "Event" TO zoo_api');
+      await ownerQuery('GRANT INSERT ON "Event" TO mv_api');
     }
   });
 });

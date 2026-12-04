@@ -15,7 +15,7 @@ export class CameraRecordingDto {
 export class LiveUrlsDto {
   @ApiProperty({
     description: 'WHEP URL of the main stream, behind Caddy and a session.',
-    example: '/media/webrtc/zv_gate/whep',
+    example: '/media/webrtc/mv_gate/whep',
   })
   main!: string;
   @ApiProperty({ type: String, nullable: true })
@@ -51,7 +51,7 @@ export class CameraViewDto {
     type: String,
     nullable: true,
     description:
-      'The MediaMTX path being recorded (zv_<id>, or zv_<id>_sub), derived from the recording settings. Null for FILE cameras or with recording off.',
+      'The MediaMTX path being recorded (mv_<id>, or mv_<id>_sub), derived from the recording settings. Null for FILE cameras or with recording off.',
   })
   recordingPath?: string | null;
   targetFps?: number;

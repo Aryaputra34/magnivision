@@ -10,7 +10,7 @@
 
 ## Context and Problem Statement
 
-Clients need to integrate MagniVision analytics with external ERP, POS, BI, and alerting systems without embedding customer-specific business logic into the core dashboard (`zoo-vision-fe`).
+Clients need to integrate MagniVision analytics with external ERP, POS, BI, and alerting systems without embedding customer-specific business logic into the core dashboard (`magnivision-fe`).
 
 This introduced three architectural questions:
 
@@ -26,7 +26,7 @@ This introduced three architectural questions:
    * Marked stable third-party endpoints (`GET /cameras`, `GET /cameras/:id`, `GET /camera-status`, `GET /cameras/:id/status`, `GET /usecases`, `GET /events`, `GET /intervals`, `GET /reports/*`, and `/webhooks/*`) with `@ApiTags('Integration')`.
    * Added `createIntegrationOpenApiDocument()` to filter `paths` strictly to `Integration`-tagged operations and recursively prune unreachable `components.schemas` so admin DTOs never leak.
    * Generalized `docsAccess(resolver, minRole)`: under `SWAGGER=superadmin`, `/api/docs*` stays `SUPERADMIN`-only while `/api/integration-docs*` opens to `MANAGER`+. Both `openapi.json` and `openapi-integration.json` are generated and checked by `npm run openapi:check`.
-   * Reused existing `zv_...` Bearer API tokens: `USER` tokens act as read-only integration tokens (including `/media/snapshots/*`), while `MANAGER`+ tokens can also manage and test webhooks.
+   * Reused existing `mv_...` Bearer API tokens: `USER` tokens act as read-only integration tokens (including `/media/snapshots/*`), while `MANAGER`+ tokens can also manage and test webhooks.
 
 2. **Direct `bullmq` Over Existing Redis (Decoupled from Ingest)**:
    * Chose **BullMQ on Redis** instead of Postgres polling (lower latency for near-real-time event delivery, higher throughput without DB poll load) and instead of inline `fetch()` or in-memory timers (zero impact on `IngestService` and durable retries across API restarts via Redis AOF).
@@ -38,7 +38,7 @@ This introduced three architectural questions:
 
 3. **Retry Backoff, Append-Only Observability & Synchronous Test**:
    * Configured `attempts: 6` (1 initial + 5 retries) with a custom BullMQ backoff strategy matching Spec §5.2 (`2s`, `10s`, `30s`, `2m`, `10m`) and a DI token (`WEBHOOK_BACKOFF_MS`) for deterministic fast E2E testing.
-   * Each attempt writes one append-only `WebhookDelivery` row (`DELIVERED` or `FAILED`, HTTP status, attempt number, latency, truncated error). `zoo_api` receives `SELECT, INSERT, DELETE` plus `USAGE, SELECT` on `WebhookDelivery_id_seq` — no `UPDATE` grant. `RetentionJob` prunes rows older than 7 days in batches of 500.
+   * Each attempt writes one append-only `WebhookDelivery` row (`DELIVERED` or `FAILED`, HTTP status, attempt number, latency, truncated error). `mv_api` receives `SELECT, INSERT, DELETE` plus `USAGE, SELECT` on `WebhookDelivery_id_seq` — no `UPDATE` grant. `RetentionJob` prunes rows older than 7 days in batches of 500.
    * `POST /api/v1/webhooks/:id/test` executes a single synchronous signed `webhook.test` delivery (no BullMQ retry storm), logs a `WebhookDelivery` row, and returns `{ delivered, deliveryId, httpStatus, latencyMs, error }`.
 
 4. **Security, Catalog Validation & Versioned Payloads**:
@@ -59,7 +59,7 @@ This introduced three architectural questions:
   * Adds `bullmq` as a runtime dependency and dedicated Redis connections when `JOBS=on`.
   * Webhook `eventTypes` use qualified `<useCase>.<type>` while `GET /api/v1/events?types=` remains unqualified (explicitly documented in Swagger, `docs/fe-contract.md`, and `docs/integration-guide.md`).
 * **Operational**
-  * On-premise sites integrating with LAN ERP/POS servers must explicitly set `ZOO_WEBHOOK_ALLOW_PRIVATE_LAN=true` in `deploy/.env`.
+  * On-premise sites integrating with LAN ERP/POS servers must explicitly set `MV_WEBHOOK_ALLOW_PRIVATE_LAN=true` in `deploy/.env`.
   * Future Phase P2A Hybrid License gating can be added as a single `LicenseService.assertFeature('webhooks')` check in `WebhooksController` / `WebhookDispatcherService`.
 
 ---

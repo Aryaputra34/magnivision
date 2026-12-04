@@ -12,7 +12,7 @@ describe('WebhooksService catalog filter validation', () => {
   const makeService = () => {
     const key = randomBytes(32);
     const env = loadEnv({
-      DATABASE_URL: 'postgresql://zoo_api:x@127.0.0.1:1/zoo',
+      DATABASE_URL: 'postgresql://mv_api:x@127.0.0.1:1/magnivision',
       REDIS_URL: 'redis://127.0.0.1:1',
       CAMERA_URL_KEY: key.toString('base64'),
       ENGINE_TOKEN: 'e'.repeat(32),

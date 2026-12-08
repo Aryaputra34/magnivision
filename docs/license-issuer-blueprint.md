@@ -2,6 +2,8 @@
 
 This document specifies the standalone, restricted-access private repository (`github.com/MAGNET-BUSDEV/magnivision-license-issuer`) used by Operations/Management to generate and track offline Ed25519 licenses for MagniVision sites.
 
+> **Roadmap note (Phase 4):** This repository is designed to evolve into the internal **`magnivision-admin`** web portal (combining this License Manager with Fleet Health Monitoring via `mv-telemetry`) — see [`docs/superpowers/specs/2026-12-08-rbac-grouping-schedule-bookmarks-admin-portal-design.md`](./superpowers/specs/2026-12-08-rbac-grouping-schedule-bookmarks-admin-portal-design.md) (§6).
+
 > **Security rule:** Production Ed25519 private keys are **never** committed to any git repository (neither `magnivision` nor `magnivision-license-issuer`). Store private keys encrypted with [`age`](https://github.com/FiloSottile/age) outside git (e.g. `~/.magnivision-keys/prod-2026-01.key.age`) with two-person passphrase custody.
 
 ---

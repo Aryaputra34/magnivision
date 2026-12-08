@@ -116,14 +116,14 @@
   - `apps/api/src/exports/export-jobs.controller.ts`:
     - Gate `POST /api/v1/exports/jobs` with `license.assertFeature('pdf_export')`; keep `GET` download & CSV exports unrestricted.
 
-- [ ] **Task 7 — Docker Compose & Deploy Config (`deploy/`):**
+- [x] **Task 7 — Docker Compose & Deploy Config (`deploy/`):**
   - Update `deploy/docker-compose.yml`:
     - Add `machine-id-init` one-shot service (`user: "0:0"`, `restart: "no"`, mounts `/etc/machine-id:/host/machine-id:ro`, `/sys/class/dmi/id/product_uuid:/host/product-uuid:ro`, named volume `machine_id:/run/mv-machine`, command `["node", "dist/cli.js", "write-machine-id", "--out", "/run/mv-machine/machine-id"]`).
     - Mount `machine_id:/run/mv-machine:ro` and `${MV_DATA_DIR:-./data}/license:/data/license` into `api`, and set `LICENSE_FILE=/data/license/license.lic`, `MACHINE_ID_FILE=/run/mv-machine/machine-id`.
     - Keep `docker-compose.override.yml.example` friendly for Windows/macOS laptops where `/sys/class/dmi/id/product_uuid` does not exist.
   - Update `deploy/.env.example` and `deploy/README.md` (`mkdir -p data/license` + `chown 1000:1000`).
 
-- [ ] **Task 8 — Internal Issuer CLI Blueprint (`docs/license-issuer-blueprint.md`):**
+- [x] **Task 8 — Internal Issuer CLI Blueprint (`docs/license-issuer-blueprint.md`):**
   - Document the exact structure and reference implementation of the separate private repo `magnivision-license-issuer`:
     - `mv-license keygen` (outputs public key PEM + instructions to encrypt private key with `age -p -o prod-2026-01.key.age`),
     - `mv-license issue` (reads `age -d` key from stdin/fd, validates payload, emits `.lic`, appends record to `issued/ledger.jsonl`),
@@ -131,7 +131,7 @@
     - `sites.yaml` template (customer, site, server, `machineId`, deployed version, `licenseId`, `expiresAt`),
     - 2-person passphrase & key rotation SOP.
 
-- [ ] **Task 9 — Tests, OpenAPI Regeneration & FE Contract:**
+- [x] **Task 9 — Tests, OpenAPI Regeneration & FE Contract:**
   - Unit tests: `packages/license` suite, `license.service.spec.ts` (including deterministic soft-downgrade capping, clock rollback, grace window, feature gating), `license-clock.job.spec.ts`.
   - E2E tests (`apps/api/test/license.e2e-spec.ts`):
     - Unlicensed startup → read-only works, engine snapshot `[]`, camera activation rejected (`403`).

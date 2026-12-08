@@ -22,9 +22,10 @@ export class MachineIdService {
   constructor(@Inject(ENV) private readonly env: Env) {}
 
   getMachineId(): string {
-    if (this.cached !== null) return this.cached;
-    this.cached = this.resolve();
-    return this.cached;
+    if (this.cached) return this.cached;
+    const resolved = this.resolve();
+    if (resolved) this.cached = resolved;
+    return resolved;
   }
 
   reload(): string {

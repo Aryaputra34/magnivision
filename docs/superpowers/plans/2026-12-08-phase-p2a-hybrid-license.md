@@ -43,8 +43,8 @@
 ### REST Endpoints (`/api/v1/license`)
 - `GET /api/v1/license` (`USER`+):
   - Returns `{ status, mode, customer, type, issuedAt, expiresAt, graceEndsAt, daysRemaining, maxCameras, maxUseCasesPerCamera, effectiveMaxUseCasesPerCamera, useCases, features, usage, overQuota, clockTampered, warnings }`.
-  - When actor is `SUPERADMIN`, also includes `{ machineId, licenseId, kid, installedAt, installedBy }`.
-- `PUT /api/v1/license` (`SUPERADMIN` only):
+  - When actor is `MANAGER` or `SUPERADMIN`, also includes `{ machineId, licenseId, kid, installedAt, installedBy }`.
+- `PUT /api/v1/license` (`MANAGER` or `SUPERADMIN`):
   - Accepts JSON `{ license: string }` (trimmed `mv1...` token) or raw `.lic` file upload (max 64 KiB).
   - Verifies signature, schema, `machineId` match (or valid `trial` `<= 35 days`), and that token is not already past `expiresAt + graceDays` (and not invalidated by `CLOCK_TAMPERED`).
   - Writes atomically to `LICENSE_FILE` (`tmp` + `fsync` + `rename`), updates `LicenseState`, records `AuditLog` (`action: 'license.install'`, redacting raw token signature), notifies engine via `ConfigNotifier` (broadcast resync), and returns the updated `GET /api/v1/license` view.

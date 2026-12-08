@@ -13,16 +13,16 @@ import { LicenseService } from './license.service';
 export class LicenseController {
   constructor(private readonly license: LicenseService) {}
 
-  /** Active license status, quotas, live usage, and over-quota warnings. SUPERADMIN also sees machineId. */
+  /** Active license status, quotas, live usage, and over-quota warnings. MANAGER+ also sees machineId. */
   @Get()
   @ApiOkResponse({ type: LicenseViewDto })
   get(@CurrentActor() actor: Actor): Promise<LicenseViewDto> {
     return this.license.getView(actor.role);
   }
 
-  /** Verifies and atomically installs a signed offline license token. SUPERADMIN only. */
+  /** Verifies and atomically installs a signed offline license token. MANAGER or SUPERADMIN. */
   @Put()
-  @MinRole('SUPERADMIN')
+  @MinRole('MANAGER')
   @ApiOkResponse({ type: LicenseViewDto })
   @ApiBadRequestResponse({
     type: ApiErrorBody,

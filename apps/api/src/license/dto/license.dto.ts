@@ -122,7 +122,7 @@ export class LicenseViewDto {
   @ApiPropertyOptional({ type: String, nullable: true })
   reason!: string | null;
 
-  // SUPERADMIN-only metadata
+  // MANAGER+ metadata
   @ApiPropertyOptional({ type: String })
   machineId?: string;
 

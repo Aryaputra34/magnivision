@@ -383,7 +383,7 @@ mv1.<base64url(utf8_json_payload)>.<base64url(ed25519_signature_over_mv1_dot_b64
 
 ### 4.3 Penyimpanan, Anti Clock-Rollback & Aturan Enforcement (`apps/api/src/license/`)
 1. **Penyimpanan Hybrid (File + DB State):**
-   - **File `${MV_DATA_DIR}/license.lic` adalah source of truth** (di-upload oleh `SUPERADMIN` via `PUT /api/v1/license` dengan atomic write `temp + rename`, atau ditaruh langsung oleh `install.sh`/teknisi). Kelebihannya: `pg_dump`/`pg_restore` antar server tidak akan menimpa lisensi mesin target.
+   - **File `${MV_DATA_DIR}/license.lic` adalah source of truth** (di-upload oleh `MANAGER` atau `SUPERADMIN` via `PUT /api/v1/license` dengan atomic write `temp + rename`, atau ditaruh langsung oleh `install.sh`/teknisi). Kelebihannya: `pg_dump`/`pg_restore` antar server tidak akan menimpa lisensi mesin target.
    - **Tabel Postgres `LicenseState`** (singleton `id = 1`, `CHECK (id = 1)`) menyimpan state runtime: `lastSeenAt` (high-water mark anti clock-rollback), `lastLicenseId`, `installedAt`, `installedBy`, `lastExpiryWarningAt`.
 2. **Anti Clock-Rollback:**
    - Background job memperbarui `LicenseState.lastSeenAt` secara berkala (misal tiap 10 menit, hanya maju ke depan `now > lastSeenAt`).

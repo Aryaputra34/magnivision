@@ -554,9 +554,9 @@ MANAGER and SUPERADMIN sockets are in `managers`: a USER never receives it.
 
 ### v0.10 (Phase P2A — Hybrid Offline License)
 
-- New: `GET /api/v1/license` (any logged-in role) and `PUT /api/v1/license` (`SUPERADMIN` only, body `{ license: "mv1.<b64url(payload)>.<b64url(sig)>" }`):
+- New: `GET /api/v1/license` (any logged-in role) and `PUT /api/v1/license` (`MANAGER` or `SUPERADMIN`, body `{ license: "mv1.<b64url(payload)>.<b64url(sig)>" }`):
   - Returns `{ status, mode, active, devFallback, clockTampered, expiringSoon, customer, type, issuedAt, expiresAt, graceEndsAt, daysRemaining, maxCameras, maxUseCasesPerCamera, effectiveMaxUseCasesPerCamera, useCases, features, usage, overQuota, warnings, reason }`.
-  - When called as `SUPERADMIN`, also includes `{ machineId, licenseId, kid, installedAt, installedBy }` for the **Settings → License** activation UI.
+  - When called as `MANAGER` or `SUPERADMIN`, also includes `{ machineId, licenseId, kid, installedAt, installedBy }` for the **Settings → License** activation UI.
   - Status values: `ACTIVE`, `GRACE`, `EXPIRED`, `UNLICENSED`, `INVALID`, `MACHINE_MISMATCH`, `CLOCK_TAMPERED`.
   - Show prominent warning banners when `expiringSoon`, `status === 'GRACE'`, `overQuota` has non-zero entries, or `!active` (read-only mode: login, viewing history/reports, and CSV exports continue working; camera/use-case activation and gated features return `403`).
 - `GET /api/v1/usecases`: `licensed` and `quota` now reflect the active offline license (hide unlicensed use cases from operational menus and Reports; show quota `used / quota` in the Add Use Case library modal).

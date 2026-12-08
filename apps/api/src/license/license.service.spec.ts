@@ -178,7 +178,11 @@ describe('LicenseService', () => {
       /not enabled by the active license/,
     );
 
-    // Non-SUPERADMIN view omits machineId and install metadata
+    // MANAGER sees machineId and install metadata; USER does not
+    const managerView = await service.getView('MANAGER');
+    expect(managerView.machineId).toBe(MACHINE_A);
+    expect(managerView.licenseId).toBe('lic_test_001');
+
     const userView = await service.getView('USER');
     expect(userView.machineId).toBeUndefined();
     expect(userView.licenseId).toBeUndefined();

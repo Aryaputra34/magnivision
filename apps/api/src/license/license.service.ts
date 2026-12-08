@@ -430,7 +430,7 @@ export class LicenseService implements OnModuleInit {
     };
   }
 
-  /** Builds the REST response view, redacting sensitive machine/install metadata below SUPERADMIN. */
+  /** Builds the REST response view, redacting machine/install metadata below MANAGER. */
   async getView(role: Role): Promise<LicenseViewDto> {
     const evalResult = await this.refresh();
     const payload = evalResult.payload;
@@ -499,7 +499,7 @@ export class LicenseService implements OnModuleInit {
       reason: evalResult.reason,
     };
 
-    if (role === 'SUPERADMIN') {
+    if (role === 'SUPERADMIN' || role === 'MANAGER') {
       base.machineId = this.machineId.getMachineId();
       base.licenseId = payload?.licenseId ?? this.dbState.lastLicenseId ?? null;
       base.kid = payload?.kid ?? null;

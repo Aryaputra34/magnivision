@@ -381,7 +381,7 @@
             }
           }
         },
-        "summary": "Active license status, quotas, live usage, and over-quota warnings. SUPERADMIN also sees machineId.",
+        "summary": "Active license status, quotas, live usage, and over-quota warnings. MANAGER+ also sees machineId.",
         "tags": [
           "License"
         ]
@@ -451,7 +451,7 @@
             }
           }
         },
-        "summary": "Verifies and atomically installs a signed offline license token. SUPERADMIN only.",
+        "summary": "Verifies and atomically installs a signed offline license token. MANAGER or SUPERADMIN.",
         "tags": [
           "License"
         ]

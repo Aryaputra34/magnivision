@@ -178,23 +178,25 @@ describe('Hybrid License (e2e)', () => {
     app.get(LicenseService).setClock(() => new Date('2026-06-01T00:00:00Z'));
     const admin = await asRole(app, 'SUPERADMIN');
     const manager = await asRole(app, 'MANAGER');
+    const user = await asRole(app, 'USER');
 
-    // Only SUPERADMIN may install a license
+    // USER cannot install a license; MANAGER and SUPERADMIN can
     await request(app.getHttpServer())
       .put('/api/v1/license')
-      .set('Cookie', manager.cookie)
+      .set('Cookie', user.cookie)
       .send({ license: signDev() })
       .expect(403);
 
-    // Install Client A license (maxCameras=2, vehicle_gate=1, features=[])
+    // Install Client A license as MANAGER (maxCameras=2, vehicle_gate=1, features=[])
     const installRes = await request(app.getHttpServer())
       .put('/api/v1/license')
-      .set('Cookie', admin.cookie)
+      .set('Cookie', manager.cookie)
       .send({ license: signDev() })
       .expect(200);
     expect(installRes.body).toMatchObject({
       status: 'ACTIVE',
       customer: 'E2E Site',
+      machineId: MACHINE_ID,
       maxCameras: 2,
       useCases: { vehicle_gate: 1 },
       features: [],

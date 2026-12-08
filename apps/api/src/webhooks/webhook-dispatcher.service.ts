@@ -8,6 +8,7 @@ import {
 import type { EventMessage } from '@magnivision/contracts';
 import type { Subscription } from 'rxjs';
 import { IngestService, type IngestCommit } from '../ingest/ingest.service';
+import { LicenseService } from '../license/license.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisPubSub } from '../redis/pubsub';
 import {
@@ -43,6 +44,7 @@ export class WebhookDispatcherService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly queue: WebhookQueueService,
     private readonly pubsub: RedisPubSub,
+    private readonly license: LicenseService,
   ) {}
 
   onModuleInit(): void {
@@ -89,6 +91,7 @@ export class WebhookDispatcherService implements OnModuleInit, OnModuleDestroy {
 
   async dispatchEvents(events: EventMessage[]): Promise<number> {
     if (events.length === 0) return 0;
+    if (!this.license.hasFeature('webhooks')) return 0;
     const endpoints = await this.activeEndpoints();
     if (endpoints.length === 0) return 0;
 

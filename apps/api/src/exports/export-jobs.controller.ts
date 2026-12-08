@@ -20,13 +20,17 @@ import { setAudit } from '../audit/audit-context';
 import type { Actor } from '../auth/actor';
 import { CurrentActor } from '../auth/decorators';
 import { ApiErrorBody, apiError } from '../common/errors';
+import { LicenseService } from '../license/license.service';
 import { CreateExportJobDto, ExportJobDto } from './dto/export-job.dto';
 import { ExportJobsService } from './export-jobs.service';
 
 /** PDF summaries, made in the background. Any logged-in role; a job is visible to its creator only. */
 @Controller('exports/jobs')
 export class ExportJobsController {
-  constructor(private readonly jobs: ExportJobsService) {}
+  constructor(
+    private readonly jobs: ExportJobsService,
+    private readonly license: LicenseService,
+  ) {}
 
   @Post()
   @HttpCode(202)
@@ -40,6 +44,7 @@ export class ExportJobsController {
     @CurrentActor() actor: Actor,
     @Req() req: Request,
   ): Promise<ExportJobDto> {
+    this.license.assertFeature('pdf_export');
     const job = await this.jobs.create(dto, actor);
     setAudit(req, {
       action: 'export.pdf',

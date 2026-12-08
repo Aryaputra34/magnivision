@@ -7,9 +7,9 @@ import type { Actor } from '../auth/actor';
 import { apiError, needsSuperadmin } from '../common/errors';
 import { ContractsService } from '../contracts/contracts.service';
 import type { Prisma } from '../generated/prisma/client';
+import { LicenseService } from '../license/license.service';
 import { ModelsService } from '../models/models.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { SiteSettingsService } from '../site-settings/site-settings.service';
 import { type CameraUseCaseView, toCameraUseCaseView } from './camera-view';
 import { ConfigNotifier } from './config-notifier';
 import type {
@@ -42,7 +42,7 @@ export class CameraUseCasesService {
     private readonly contracts: ContractsService,
     private readonly notifier: ConfigNotifier,
     private readonly models: ModelsService,
-    private readonly siteSettings: SiteSettingsService,
+    private readonly license: LicenseService,
   ) {}
 
   async attach(
@@ -71,7 +71,6 @@ export class CameraUseCasesService {
 
     const enabled = dto.enabled ?? true;
     const targetFps = dto.targetFps ?? contract.defaultFps ?? 5;
-    const maxUseCases = this.siteSettings.current.maxUseCasesPerCamera;
 
     let result: AttachUseCaseResult;
     try {
@@ -94,14 +93,18 @@ export class CameraUseCasesService {
         }
 
         if (enabled) {
-          const activeCount = await tx.cameraUseCase.count({
-            where: { cameraId, enabled: true },
-          });
-          if (activeCount >= maxUseCases) {
+          await this.license.assertCanEnableUseCases(
+            cameraId,
+            [dto.useCase],
+            tx,
+          );
+        } else {
+          this.license.assertActive();
+          if (this.license.useCaseQuota(dto.useCase) <= 0) {
             throw apiError(
-              409,
-              'MAX_USE_CASES_REACHED',
-              `Camera '${cameraId}' already has ${activeCount} enabled use cases (limit: ${maxUseCases})`,
+              403,
+              'LICENSE_USE_CASE_NOT_LICENSED',
+              `Use case '${dto.useCase}' is not included in the active license`,
             );
           }
         }
@@ -153,8 +156,6 @@ export class CameraUseCasesService {
     useCase: string,
     dto: UpdateCameraUseCaseDto,
   ): Promise<UpdateUseCaseResult> {
-    const maxUseCases = this.siteSettings.current.maxUseCasesPerCamera;
-
     const result = await this.prisma.$transaction(async (tx) => {
       const [camera] = await tx.$queryRaw<
         { id: string; auditCamera: boolean }[]
@@ -183,16 +184,7 @@ export class CameraUseCasesService {
 
       if (dto.enabled !== undefined && dto.enabled !== before.enabled) {
         if (dto.enabled) {
-          const activeCount = await tx.cameraUseCase.count({
-            where: { cameraId, enabled: true },
-          });
-          if (activeCount >= maxUseCases) {
-            throw apiError(
-              409,
-              'MAX_USE_CASES_REACHED',
-              `Camera '${cameraId}' already has ${activeCount} enabled use cases (limit: ${maxUseCases})`,
-            );
-          }
+          await this.license.assertCanEnableUseCases(cameraId, [useCase], tx);
         }
         data.enabled = dto.enabled;
         changed = true;

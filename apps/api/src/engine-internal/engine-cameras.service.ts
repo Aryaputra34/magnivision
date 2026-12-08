@@ -3,6 +3,7 @@ import { UrlCipher } from '../cameras/url-cipher';
 import type { Camera } from '../generated/prisma/client';
 import { ENV, type Env } from '../config/env';
 import { ContractsService } from '../contracts/contracts.service';
+import { LicenseService } from '../license/license.service';
 import { mediamtxPaths } from '../mediamtx/paths';
 import { ModelsService } from '../models/models.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,6 +40,7 @@ export class EngineCamerasService {
     private readonly contracts: ContractsService,
     private readonly cipher: UrlCipher,
     private readonly models: ModelsService,
+    private readonly license: LicenseService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -60,9 +62,11 @@ export class EngineCamerasService {
     );
   }
 
-  /** The enabled cameras of an engine group, sorted by id, each with its enabled use cases. */
+  /** The enabled cameras of an engine group, sorted by id, deterministically capped by active license. */
   async snapshot(group: string): Promise<EngineCamera[]> {
-    const cameras = await this.prisma.camera.findMany({
+    if (!this.license.isActive()) return [];
+
+    const rawCameras = await this.prisma.camera.findMany({
       where: { enabled: true, engineGroup: group },
       include: {
         useCases: {
@@ -72,6 +76,9 @@ export class EngineCamerasService {
       },
       orderBy: { id: 'asc' },
     });
+    if (rawCameras.length === 0) return [];
+
+    const cameras = this.license.capEngineSnapshot(rawCameras);
     if (cameras.length === 0) return [];
 
     const activeUseCases = cameras.flatMap((c) => c.useCases);

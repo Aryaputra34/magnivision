@@ -1,6 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { ContractsService } from '../contracts/contracts.service';
+import { LicenseService } from '../license/license.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { UseCaseDto } from './dto/usecase.dto';
 
@@ -13,6 +14,7 @@ export class UsecasesController {
   constructor(
     private readonly contracts: ContractsService,
     private readonly prisma: PrismaService,
+    private readonly license: LicenseService,
   ) {}
 
   @Get()
@@ -29,6 +31,7 @@ export class UsecasesController {
       .sort(([a], [b]) => byName(a, b))
       .map(([id, c]) => {
         const assignable = c.settings !== null;
+        const quota = assignable ? this.license.useCaseQuota(id) : null;
         return {
           id,
           label: c.label,
@@ -38,8 +41,8 @@ export class UsecasesController {
           defaultFps: c.defaultFps,
           summary: c.summary,
           assignable,
-          licensed: assignable,
-          quota: null,
+          licensed: assignable && (quota ?? 0) > 0,
+          quota,
           used: usedById.get(id) ?? 0,
           settingsSchema: c.settings,
           liveSchema: c.live,

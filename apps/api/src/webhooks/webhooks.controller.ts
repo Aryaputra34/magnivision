@@ -20,6 +20,7 @@ import {
 import type { Request } from 'express';
 import { setAudit } from '../audit/audit-context';
 import { MinRole } from '../auth/decorators';
+import { LicenseService } from '../license/license.service';
 import { INTEGRATION_TAG } from '../openapi/swagger';
 import {
   CreatedWebhookEndpointDto,
@@ -41,7 +42,10 @@ import { webhookAuditView, WebhooksService } from './webhooks.service';
 @ApiTags(INTEGRATION_TAG)
 @Controller('webhooks')
 export class WebhooksController {
-  constructor(private readonly webhooks: WebhooksService) {}
+  constructor(
+    private readonly webhooks: WebhooksService,
+    private readonly license: LicenseService,
+  ) {}
 
   @Get()
   @ApiOkResponse({ type: [WebhookEndpointDto] })
@@ -64,6 +68,7 @@ export class WebhooksController {
     @Body() dto: CreateWebhookDto,
     @Req() req: Request,
   ): Promise<CreatedWebhookEndpointDto> {
+    this.license.assertFeature('webhooks');
     const { row, created } = await this.webhooks.create(dto);
     setAudit(req, {
       action: 'webhook.create',
@@ -81,6 +86,7 @@ export class WebhooksController {
     @Body() dto: UpdateWebhookDto,
     @Req() req: Request,
   ): Promise<WebhookEndpointDto> {
+    this.license.assertFeature('webhooks');
     const { before, after, secretChanged, view } = await this.webhooks.update(
       id,
       dto,
@@ -122,6 +128,7 @@ export class WebhooksController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ): Promise<RotatedWebhookSecretDto> {
+    this.license.assertFeature('webhooks');
     const { row, rotated } = await this.webhooks.rotateSecret(id);
     setAudit(req, {
       action: 'webhook.rotate_secret',
@@ -140,6 +147,7 @@ export class WebhooksController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ): Promise<WebhookTestResultDto> {
+    this.license.assertFeature('webhooks');
     const result = await this.webhooks.test(id);
     setAudit(req, {
       action: 'webhook.test',

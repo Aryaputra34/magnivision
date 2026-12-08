@@ -85,7 +85,7 @@
     - `write-machine-id --out <path>` reads `/host/machine-id` and `/host/product-uuid` (if present), computes SHA-256 via `@magnivision/license`, and writes `0644` atomically.
     - `machine-id` prints the active `machineId` for operator copy/paste.
 
-- [ ] **Task 5 — Core License Module (`apps/api/src/license/`):**
+- [x] **Task 5 — Core License Module (`apps/api/src/license/`):**
   - `machine-id.service.ts`: reads `MACHINE_ID_FILE` on startup; in `LICENSE_MODE=dev` without Linux host file, creates/reads persistent `${dirname(LICENSE_FILE)}/.dev-machine-id`.
   - `license.service.ts`:
     - Loads & caches evaluated license state from `LICENSE_FILE` + `LicenseState.lastSeenAt` (reloads on `install()` and on periodic clock tick / mtime change).
@@ -102,7 +102,7 @@
   - `license.controller.ts` & `dto/license.dto.ts`: `GET /api/v1/license` and `PUT /api/v1/license` (with `AuditLog` redaction in `audit/redact.ts`).
   - `license.module.ts` (Global module wired into `AppModule`).
 
-- [ ] **Task 6 — Enforcement Wiring in Existing Modules:**
+- [x] **Task 6 — Enforcement Wiring in Existing Modules:**
   - `apps/api/src/usecases/usecases.controller.ts`: set `licensed` and `quota` from `LicenseService` instead of hardcoded `assignable` / `null`.
   - `apps/api/src/cameras/cameras.service.ts`:
     - Enforce `assertActive()`, `maxCameras`, `useCases` license/quota, and `effectiveMax` on `create()` and `update()` (when enabling a disabled camera).

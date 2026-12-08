@@ -14,6 +14,7 @@ import { ExportsModule } from './exports/exports.module';
 import { HealthController } from './health/health.controller';
 import { IngestModule } from './ingest/ingest.module';
 import { JobsModule } from './jobs/jobs.module';
+import { LicenseModule } from './license/license.module';
 import { LiveModule } from './live/live.module';
 import { MediaModule } from './media/media.module';
 import { ModelsModule } from './models/models.module';
@@ -38,6 +39,7 @@ export class AppModule {
         RedisModule,
         ContractsModule,
         SiteSettingsModule,
+        LicenseModule,
         TerminusModule,
         AuthModule,
         AuditModule,

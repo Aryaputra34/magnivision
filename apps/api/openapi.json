@@ -335,6 +335,128 @@
         ]
       }
     },
+    "/api/v1/license": {
+      "get": {
+        "operationId": "licenseGet",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseViewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Active license status, quotas, live usage, and over-quota warnings. SUPERADMIN also sees machineId.",
+        "tags": [
+          "License"
+        ]
+      },
+      "put": {
+        "operationId": "licenseInstall",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallLicenseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseViewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "LICENSE_INVALID: signature, machineId, schema or expiry check failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session or token (UNAUTHENTICATED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The role is too low (FORBIDDEN, ROLE_REQUIRED)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "500 INTERNAL or 503 UNAVAILABLE",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Verifies and atomically installs a signed offline license token. SUPERADMIN only.",
+        "tags": [
+          "License"
+        ]
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "operationId": "authLogin",
@@ -6329,54 +6451,235 @@
           }
         }
       },
-      "LoginDto": {
+      "LicenseStatus": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "GRACE",
+          "EXPIRED",
+          "UNLICENSED",
+          "INVALID",
+          "MACHINE_MISMATCH",
+          "CLOCK_TAMPERED"
+        ]
+      },
+      "LicenseMode": {
+        "type": "string",
+        "enum": [
+          "prod",
+          "dev"
+        ]
+      },
+      "LicenseType": {
+        "type": "string",
+        "enum": [
+          "standard",
+          "trial"
+        ]
+      },
+      "LicenseUsageDto": {
         "type": "object",
         "properties": {
-          "username": {
-            "type": "string"
+          "cameras": {
+            "type": "number"
           },
-          "password": {
-            "type": "string"
+          "useCases": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
           }
         },
         "required": [
-          "username",
-          "password"
+          "cameras",
+          "useCases"
         ]
       },
-      "Role": {
-        "type": "string",
-        "enum": [
-          "SUPERADMIN",
-          "MANAGER",
-          "USER"
-        ]
-      },
-      "LoginUserDto": {
+      "LicenseOverQuotaDto": {
         "type": "object",
         "properties": {
-          "role": {
+          "cameras": {
+            "type": "number",
+            "description": "Number of enabled cameras above license.maxCameras (0 if ok)"
+          },
+          "perCamera": {
+            "description": "Camera IDs exceeding effectiveMaxUseCasesPerCamera",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "useCases": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "used": {
+                  "type": "number"
+                },
+                "quota": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "used",
+                "quota"
+              ]
+            },
+            "description": "Use cases whose active count exceeds license quota"
+          }
+        },
+        "required": [
+          "cameras",
+          "perCamera",
+          "useCases"
+        ]
+      },
+      "LicenseViewDto": {
+        "type": "object",
+        "properties": {
+          "status": {
             "allOf": [
               {
-                "$ref": "#/components/schemas/Role"
+                "$ref": "#/components/schemas/LicenseStatus"
               }
             ]
           },
-          "id": {
+          "mode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LicenseMode"
+              }
+            ]
+          },
+          "active": {
+            "type": "boolean",
+            "description": "True when status is ACTIVE or GRACE"
+          },
+          "devFallback": {
+            "type": "boolean",
+            "description": "True when running on an auto-synthesized development trial license"
+          },
+          "clockTampered": {
+            "type": "boolean"
+          },
+          "expiringSoon": {
+            "type": "boolean"
+          },
+          "customer": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LicenseType"
+              }
+            ]
+          },
+          "issuedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "graceEndsAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysRemaining": {
+            "type": "number",
+            "nullable": true
+          },
+          "maxCameras": {
+            "type": "number"
+          },
+          "maxUseCasesPerCamera": {
+            "type": "number"
+          },
+          "effectiveMaxUseCasesPerCamera": {
+            "type": "number"
+          },
+          "useCases": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            }
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/LicenseUsageDto"
+          },
+          "overQuota": {
+            "$ref": "#/components/schemas/LicenseOverQuotaDto"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "machineId": {
             "type": "string"
           },
-          "username": {
-            "type": "string"
+          "licenseId": {
+            "type": "string",
+            "nullable": true
           },
-          "name": {
-            "type": "string"
+          "kid": {
+            "type": "string",
+            "nullable": true
+          },
+          "installedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "installedBy": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
-          "role",
-          "id",
-          "username",
-          "name"
+          "status",
+          "mode",
+          "active",
+          "devFallback",
+          "clockTampered",
+          "expiringSoon",
+          "maxCameras",
+          "maxUseCasesPerCamera",
+          "effectiveMaxUseCasesPerCamera",
+          "useCases",
+          "features",
+          "usage",
+          "overQuota",
+          "warnings"
+        ]
+      },
+      "InstallLicenseDto": {
+        "type": "object",
+        "properties": {
+          "license": {
+            "type": "string",
+            "maxLength": 65536,
+            "description": "Signed mv1.<base64url(payload)>.<base64url(sig)> token",
+            "example": "mv1.eyJzY2hlbWFWZXJzaW9uIjoxLC4uLn0.c2lnbmF0dXJl"
+          }
+        },
+        "required": [
+          "license"
         ]
       },
       "ErrorCode": {
@@ -6458,6 +6761,56 @@
           "statusCode",
           "code",
           "message"
+        ]
+      },
+      "LoginDto": {
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "SUPERADMIN",
+          "MANAGER",
+          "USER"
+        ]
+      },
+      "LoginUserDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              }
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "id",
+          "username",
+          "name"
         ]
       },
       "ActorDto": {

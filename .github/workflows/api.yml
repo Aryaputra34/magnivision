@@ -1,7 +1,7 @@
 name: api
 on:
   push:
-    paths: ["apps/api/**", "packages/contracts/**", "packages/contracts/fixtures/**", ".github/workflows/api.yml"]
+    paths: ["apps/api/**", "packages/contracts/**", "packages/contracts/fixtures/**", "packages/license/**", ".github/workflows/api.yml"]
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -17,6 +17,8 @@ jobs:
           cache-dependency-path: |
             apps/api/package-lock.json
             packages/contracts/package-lock.json
+      - run: npm test
+        working-directory: packages/license
       - run: npm ci --omit=dev
         working-directory: packages/contracts
       - run: npm ci

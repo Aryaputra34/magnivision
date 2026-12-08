@@ -3,7 +3,7 @@
 - **Status:** Draft untuk review tim Backend (`zoo-vision`) & Frontend (`zoo-vision-fe`)
 - **Tanggal:** 2026-11-25
 - **Nama Produk:** **MagniVision**
-- **Dasar:** Hasil MoM TSI & diskusi arsitektur (evolusi dari [2026-10-08-zoo-vision-production-architecture-design.md](./2026-10-08-zoo-vision-production-architecture-design.md))
+- **Dasar:** Hasil MoM TSI & diskusi arsitektur (evolusi dari [2026-10-08-zoo-vision-production-architecture-design.md](./2026-10-08-zoo-vision-production-architecture-design.md); dilanjutkan oleh addendum [2026-12-08-rbac-grouping-schedule-bookmarks-admin-portal-design.md](./2026-12-08-rbac-grouping-schedule-bookmarks-admin-portal-design.md))
 - **Cakupan Repo:** `zoo-vision` (API, Engine, Contracts, Deploy) & `zoo-vision-fe` (Next.js Web UI)
 
 ---

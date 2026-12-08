@@ -195,3 +195,12 @@ Repo internal ke-3 (`github.com/MAGNET-BUSDEV/magnivision-admin`) berevolusi dar
 - **Alerting di `magnivision-admin`:**
   - Absent heartbeat (> 3–5 menit) → status site `OFFLINE`.
   - Container crash, disk > 90%, GPU overheat, atau kamera/model error → notifikasi ke tim ops MAGNET.
+
+### 6.3 Modul 3 — Online Installer Bootstrap (Server MAGNET)
+- `magnivision-admin` (berjalan di server MAGNET berdampingan dengan registry `${MV_REGISTRY}`) juga berperan sebagai **host online installer per-site**:
+  - Sumber `docker-compose.release.yml`, `install.sh`, `mvctl`, dan paket `magnivision-deploy-vX.Y.Z.tar.gz` **tetap berversi di repo `zoo-vision` (Phase P3A)**.
+  - Admin membuat site baru di `magnivision-admin` → menghasilkan **one-time / short-lived install token** (misal berlaku 24 jam) dan perintah 1 baris:
+    ```bash
+    curl -fsSL https://admin.magnet.co.id/install/<one-time-token> | sudo bash
+    ```
+  - Bootstrap script mengunduh `magnivision-deploy-vX.Y.Z.tar.gz`, menyuntikkan parameter per-site (`MV_VERSION`, `MV_REGISTRY`, kredensial pull khusus client, `SITE_ID`, `TELEMETRY_URL`, `TELEMETRY_TOKEN`), menjalankan `install.sh` + `mv-telemetry`, dan otomatis melaporkan `machineId` ke `magnivision-admin` agar admin dapat langsung menerbitkan `.lic`.

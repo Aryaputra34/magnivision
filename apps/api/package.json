@@ -40,6 +40,7 @@
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
     "@magnivision/contracts": "file:../../packages/contracts",
+    "@magnivision/license": "file:../../packages/license",
     "bcrypt": "^6.0.0",
     "bullmq": "^6.7.10",
     "class-transformer": "^0.5.1",

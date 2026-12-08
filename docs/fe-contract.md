@@ -532,6 +532,10 @@ System events page loads it over REST.
 `critical` at 95%, `cameraId` null; one per disk and crossing. The `managers` room gets the same numbers as
 `disk.warning` (section 12); the event is the record that stays.
 
+`license_expiring` is written by the API (at most once per 24h) when a non-dev license has `<= 30` days remaining
+(`severity: warning`, `status: ACTIVE`) or enters its grace period (`severity: critical`, `status: GRACE`):
+`data {licenseId, status, expiresAt, daysRemaining}`, `cameraId` null.
+
 ### Audit cameras
 
 A camera with `auditCamera` set is one whose changes managers want to be told about. A change to it (camera
@@ -547,6 +551,20 @@ as `audit.notice` (`AuditNotice` in the types file). Show a toast; `auditId` is 
 MANAGER and SUPERADMIN sockets are in `managers`: a USER never receives it.
 
 ## 14. Changelog
+
+### v0.10 (Phase P2A — Hybrid Offline License)
+
+- New: `GET /api/v1/license` (any logged-in role) and `PUT /api/v1/license` (`MANAGER` or `SUPERADMIN`, body `{ license: "mv1.<b64url(payload)>.<b64url(sig)>" }`):
+  - Returns `{ status, mode, active, devFallback, clockTampered, expiringSoon, customer, type, issuedAt, expiresAt, graceEndsAt, daysRemaining, maxCameras, maxUseCasesPerCamera, effectiveMaxUseCasesPerCamera, useCases, features, usage, overQuota, warnings, reason }`.
+  - When called as `MANAGER` or `SUPERADMIN`, also includes `{ machineId, licenseId, kid, installedAt, installedBy }` for the **Settings → License** activation UI.
+  - Status values: `ACTIVE`, `GRACE`, `EXPIRED`, `UNLICENSED`, `INVALID`, `MACHINE_MISMATCH`, `CLOCK_TAMPERED`.
+  - Show prominent warning banners when `expiringSoon`, `status === 'GRACE'`, `overQuota` has non-zero entries, or `!active` (read-only mode: login, viewing history/reports, and CSV exports continue working; camera/use-case activation and gated features return `403`).
+- `GET /api/v1/usecases`: `licensed` and `quota` now reflect the active offline license (hide unlicensed use cases from operational menus and Reports; show quota `used / quota` in the Add Use Case library modal).
+- Feature gating (`license.features`): `webhooks` gates mutating webhook endpoints (`POST`, `PATCH`, `rotate-secret`, `test`) and event dispatching; `pdf_export` gates `POST /api/v1/exports/jobs` (existing PDF downloads and CSV exports stay open).
+- New error codes: `LICENSE_INVALID` (400), `LICENSE_INACTIVE` (403), `LICENSE_QUOTA_EXCEEDED` (403), `LICENSE_USE_CASE_NOT_LICENSED` (403), `LICENSE_FEATURE_DISABLED` (403).
+- New system event: `license_expiring` (section 13).
+- New migration `p2a_license_state` (singleton `LicenseState` table for anti clock-rollback `lastSeenAt` and activation metadata).
+- Deployment: added `machine-id-init` one-shot container (`profiles: ["engine", "host-id"]`), `${MV_DATA_DIR}/license:/data/license` mount, and `MV_LICENSE_MODE` (`dev` in local builds; production builds with `MV_LICENSE_BUILD=prod` always enforce production public keys).
 
 ### v0.9 (Rebrand to MagniVision)
 

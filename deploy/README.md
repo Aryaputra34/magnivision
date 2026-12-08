@@ -120,7 +120,7 @@ creates a missing bind-mount folder as root: create them first, or MediaMTX (uid
 recordings and the engine its snapshots:
 
 ```bash
-mkdir -p "$MV_DATA_DIR"/{models,recordings,snapshots,evidence,exports,logs}
+mkdir -p "$MV_DATA_DIR"/{license,models,recordings,snapshots,evidence,exports,logs}
 sudo chown -R 1000:1000 "$MV_DATA_DIR"
 ```
 
@@ -208,7 +208,7 @@ subscribes to `status` and waits for a `status.snapshot`.
 ```bash
 cp .env.example .env                                     # then replace every change-me (see Secrets)
 python3 ../tools/fetch_models.py --dest ./data/models    # offline: add --from /media/usb/models
-mkdir -p data/{recordings,snapshots,evidence,exports,logs}
+mkdir -p data/{license,recordings,snapshots,evidence,exports,logs}
 sudo chown -R 1000:1000 data                             # see "Data folder ownership"
 docker compose up -d --build
 ```

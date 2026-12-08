@@ -27,7 +27,7 @@ export async function resetDb(): Promise<void> {
   const [{ tables }] = (await ownerQuery(
     `SELECT string_agg(format('%I.%I', schemaname, tablename), ', ') AS tables
        FROM pg_tables
-      WHERE schemaname = 'public' AND tablename NOT IN ('_prisma_migrations', 'SiteSettings')`,
+      WHERE schemaname = 'public' AND tablename NOT IN ('_prisma_migrations', 'SiteSettings', 'LicenseState')`,
   )) as { tables: string | null }[];
   if (tables) {
     await ownerQuery(`TRUNCATE TABLE ${tables} RESTART IDENTITY CASCADE`);
@@ -36,6 +36,10 @@ export async function resetDb(): Promise<void> {
     `UPDATE "SiteSettings" SET "siteName" = 'MagniVision', "brandSubtitle" = NULL, "brandLogoUrl" = NULL,
             "timeZone" = 'Asia/Jakarta', "maxUseCasesPerCamera" = 4, "recordingRetentionDays" = 7,
             "snapshotRetentionDays" = 90, "auditSnapshotRetentionDays" = 365, "evidenceRetentionDays" = 365`,
+  );
+  await ownerQuery(
+    `UPDATE "LicenseState" SET "lastSeenAt" = now(), "lastLicenseId" = NULL,
+            "installedAt" = NULL, "installedBy" = NULL, "lastExpiryWarningAt" = NULL, "updatedAt" = now()`,
   );
 }
 

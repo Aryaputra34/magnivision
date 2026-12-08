@@ -275,6 +275,17 @@ model SiteSettings {
   updatedAt                  DateTime @updatedAt @db.Timestamptz(3)
 }
 
+/// One row (id = 1, enforced by a CHECK): anti-rollback clock high-water mark and license install metadata.
+model LicenseState {
+  id                  Int       @id @default(1)
+  lastSeenAt          DateTime  @default(now()) @db.Timestamptz(3)
+  lastLicenseId       String?
+  installedAt         DateTime? @db.Timestamptz(3)
+  installedBy         String?
+  lastExpiryWarningAt DateTime? @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @db.Timestamptz(3)
+}
+
 enum EvidenceReason {
   SEVERITY
   AUDIT_CAMERA

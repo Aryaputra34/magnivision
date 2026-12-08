@@ -108,6 +108,35 @@
         "freeBytes"
       ],
       "additionalProperties": false
+    },
+    "license_expiring": {
+      "title": "LicenseExpiring",
+      "type": "object",
+      "properties": {
+        "licenseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ACTIVE", "GRACE"]
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "daysRemaining": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "licenseId",
+        "status",
+        "expiresAt",
+        "daysRemaining"
+      ],
+      "additionalProperties": false
     }
   }
 }

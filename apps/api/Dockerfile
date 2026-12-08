@@ -15,6 +15,13 @@ WORKDIR /app
 COPY packages/contracts/package.json packages/contracts/package-lock.json packages/contracts/
 RUN cd packages/contracts && npm ci --omit=dev
 COPY packages/contracts/ packages/contracts/
+COPY packages/license/ packages/license/
+
+ARG MV_LICENSE_BUILD=dev
+RUN case "$MV_LICENSE_BUILD" in \
+      prod|dev) printf '{"mode":"%s"}\n' "$MV_LICENSE_BUILD" > packages/license/src/build-mode.json ;; \
+      *) echo "Invalid MV_LICENSE_BUILD: $MV_LICENSE_BUILD" >&2; exit 1 ;; \
+    esac
 
 # npm ci runs `prisma generate` (postinstall), which needs the schema and the config.
 COPY apps/api/package.json apps/api/package-lock.json apps/api/prisma.config.ts apps/api/
@@ -34,6 +41,7 @@ RUN apt-get update \
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /app/packages/contracts packages/contracts
+COPY --from=build /app/packages/license packages/license
 COPY --from=build /app/apps/api/dist apps/api/dist
 COPY --from=build /app/apps/api/node_modules apps/api/node_modules
 COPY --from=build /app/apps/api/prisma apps/api/prisma

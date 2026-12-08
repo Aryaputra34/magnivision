@@ -1,6 +1,7 @@
 import type { EventMessage } from '@magnivision/contracts';
 import { Subject } from 'rxjs';
 import type { IngestCommit, IngestService } from '../ingest/ingest.service';
+import type { LicenseService } from '../license/license.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import type { RedisPubSub } from '../redis/pubsub';
 import { WebhookDispatcherService } from './webhook-dispatcher.service';
@@ -50,11 +51,16 @@ describe('WebhookDispatcherService', () => {
       subscribe: jest.fn().mockResolvedValue(() => Promise.resolve()),
     } as unknown as RedisPubSub;
 
+    const license = {
+      hasFeature: jest.fn().mockReturnValue(true),
+    } as unknown as LicenseService;
+
     const dispatcher = new WebhookDispatcherService(
       { committed$ } as unknown as IngestService,
       { webhookEndpoint: { findMany } } as unknown as PrismaService,
       { enqueueBatch } as unknown as WebhookQueueService,
       pubsub,
+      license,
     );
 
     dispatcher.onModuleInit();

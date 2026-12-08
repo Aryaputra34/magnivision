@@ -87,7 +87,7 @@ describe('GET /api/v1/usecases', () => {
     expect(byId('vehicle_gate')).toMatchObject({
       assignable: true,
       licensed: true,
-      quota: null,
+      quota: expect.any(Number) as number,
       used: 1,
       category: 'traffic',
       defaultFps: 5,

@@ -11,6 +11,7 @@ const SECRET_KEYS = new Set([
   'subStreamUrlEnc',
   'secret',
   'secretEnc',
+  'license',
 ]);
 
 /**

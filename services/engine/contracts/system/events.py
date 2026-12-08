@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, RootModel, confloat, conint, constr
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    RootModel,
+    confloat,
+    conint,
+    constr,
+)
 
 
 class Model(RootModel[Any]):
@@ -52,3 +61,18 @@ class DiskLow(BaseModel):
     path: constr(min_length=1, max_length=500)
     usedPercent: confloat(ge=0.0, le=100.0)
     freeBytes: conint(ge=0)
+
+
+class Status(StrEnum):
+    ACTIVE = 'ACTIVE'
+    GRACE = 'GRACE'
+
+
+class LicenseExpiring(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    licenseId: constr(min_length=1, max_length=128)
+    status: Status
+    expiresAt: AwareDatetime
+    daysRemaining: int

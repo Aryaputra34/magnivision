@@ -37,6 +37,8 @@ export async function createTestApp(
     JOBS: 'off',
     // supertest connects from the loopback: the app's "proxy" is this machine
     TRUSTED_PROXY_HOST: '127.0.0.1',
+    // isolate each test app from any license file on the developer's host
+    LICENSE_FILE: join(modelsDir, 'license.lic'),
     ...env,
     MODELS_DIR: modelsDir,
   });

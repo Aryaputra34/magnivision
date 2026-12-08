@@ -11,9 +11,9 @@ import { ContractsService } from '../contracts/contracts.service';
 import type { Prisma } from '../generated/prisma/client';
 import type { SourceType } from '../generated/prisma/enums';
 import { PathSync } from '../mediamtx/path-sync.service';
+import { LicenseService } from '../license/license.service';
 import { ModelsService } from '../models/models.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { SiteSettingsService } from '../site-settings/site-settings.service';
 import {
   type CameraView,
   type CameraWithUseCases,
@@ -61,7 +61,7 @@ export class CamerasService {
     private readonly notifier: ConfigNotifier,
     private readonly models: ModelsService,
     private readonly pathSync: PathSync,
-    private readonly siteSettings: SiteSettingsService,
+    private readonly license: LicenseService,
     readonly cipher: UrlCipher,
     @Inject(ENV) private readonly env: Env,
   ) {}
@@ -110,7 +110,7 @@ export class CamerasService {
     const initialUseCases = dto.useCases ?? [];
 
     const seen = new Set<string>();
-    let enabledCount = 0;
+    const enabledUseCases: string[] = [];
     const preparedUseCases: Prisma.CameraUseCaseCreateWithoutCameraInput[] = [];
 
     for (const item of initialUseCases) {
@@ -141,7 +141,7 @@ export class CamerasService {
         undefined,
       );
       const enabled = item.enabled ?? true;
-      if (enabled) enabledCount += 1;
+      if (enabled) enabledUseCases.push(item.useCase);
 
       preparedUseCases.push({
         useCase: item.useCase,
@@ -162,13 +162,25 @@ export class CamerasService {
       });
     }
 
-    const maxUseCases = this.siteSettings.current.maxUseCasesPerCamera;
-    if (enabledCount > maxUseCases) {
-      throw apiError(
-        409,
-        'MAX_USE_CASES_REACHED',
-        `At most ${maxUseCases} enabled use cases are allowed per camera`,
-      );
+    const cameraEnabled = dto.enabled ?? true;
+    if (cameraEnabled) {
+      await this.license.assertCanEnableCameras(1);
+    }
+    if (enabledUseCases.length > 0) {
+      await this.license.assertCanEnableUseCases(null, enabledUseCases);
+    }
+    // Also reject attaching disabled unlicensed use cases
+    for (const item of initialUseCases) {
+      if (item.enabled === false) {
+        this.license.assertActive();
+        if (this.license.useCaseQuota(item.useCase) <= 0) {
+          throw apiError(
+            403,
+            'LICENSE_USE_CASE_NOT_LICENSED',
+            `Use case '${item.useCase}' is not included in the active license`,
+          );
+        }
+      }
     }
 
     let camera: CameraWithUseCases;
@@ -383,6 +395,10 @@ export class CamerasService {
         sourceType,
         mainChanged ? nextMain : this.cipher.decrypt(before.mainStreamUrlEnc),
       );
+    }
+
+    if (!before.enabled && data.enabled === true) {
+      await this.license.assertCanEnableCameras(1);
     }
 
     const after =

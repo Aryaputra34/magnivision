@@ -1,3 +1,5 @@
+import { BUILD_MODE, type LicenseMode } from '@magnivision/license';
+
 /** Injection token for the validated {@link Env}. */
 export const ENV = Symbol('ENV');
 
@@ -48,6 +50,12 @@ export type Env = Readonly<{
   WEBHOOK_ALLOW_PRIVATE_LAN: boolean;
   /** Allow webhook delivery to loopback addresses (dev/testing only). */
   WEBHOOK_ALLOW_LOOPBACK: boolean;
+  /** Path to the signed offline license file (.lic). */
+  LICENSE_FILE: string;
+  /** Path to the host machine-id hash written by the machine-id-init container. */
+  MACHINE_ID_FILE: string;
+  /** Active license keyring mode; production Docker builds always lock this to 'prod'. */
+  LICENSE_MODE: LicenseMode;
 }>;
 
 export class EnvError extends Error {
@@ -235,6 +243,22 @@ export function loadEnv(source: Source = process.env): Env {
         'true or false',
         'false',
       ) === 'true',
+    LICENSE_FILE: read(
+      'LICENSE_FILE',
+      text,
+      'a file path',
+      '/data/license/license.lic',
+    ),
+    MACHINE_ID_FILE: read(
+      'MACHINE_ID_FILE',
+      text,
+      'a file path',
+      '/run/mv-machine/machine-id',
+    ),
+    LICENSE_MODE:
+      BUILD_MODE === 'prod'
+        ? 'prod'
+        : read('LICENSE_MODE', oneOf('prod', 'dev'), 'prod or dev', 'dev'),
   };
 
   if (problems.length > 0) {

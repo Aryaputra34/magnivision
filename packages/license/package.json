@@ -1,0 +1,14 @@
+{
+  "name": "@magnivision/license",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MagniVision offline Ed25519 license format, verification, host fingerprinting, and evaluation",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

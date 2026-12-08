@@ -62,6 +62,30 @@ services:
       postgres:
         condition: service_healthy
 
+  # One-shot (Linux servers): hashes read-only host identity files (including 0400 DMI product_uuid)
+  # as root and writes the SHA-256 machineId into a shared volume so the non-root `api` (uid 1000) can read it.
+  machine-id-init:
+    profiles: ["engine", "host-id"]
+    image: magnivision-api:${MV_VERSION:-dev}
+    user: "0:0"
+    restart: "no"
+    command:
+      [
+        "node",
+        "dist/cli.js",
+        "write-machine-id",
+        "--out",
+        "/run/mv-machine/machine-id",
+        "--machine-id-path",
+        "/host/machine-id",
+        "--product-uuid-path",
+        "/host/dmi/product_uuid",
+      ]
+    volumes:
+      - /etc/machine-id:/host/machine-id:ro
+      - /sys/class/dmi/id:/host/dmi:ro
+      - machine_id:/run/mv-machine
+
   api:
     image: magnivision-api:${MV_VERSION:-dev}
     restart: unless-stopped
@@ -85,8 +109,13 @@ services:
       MEDIAMTX_API_URL: ${MV_MEDIAMTX_API_URL-http://host.docker.internal:9997}
       MEDIAMTX_PASSWORD: ${MEDIAMTX_PASSWORD:-}
       WEBHOOK_ALLOW_PRIVATE_LAN: ${MV_WEBHOOK_ALLOW_PRIVATE_LAN:-false}
+      LICENSE_FILE: /data/license/license.lic
+      MACHINE_ID_FILE: /run/mv-machine/machine-id
+      LICENSE_MODE: ${MV_LICENSE_MODE:-dev} # ignored in production Docker builds (MV_LICENSE_BUILD=prod)
       JOBS: "on" # offline check, pins, retention, disk and PDF jobs; "off" on a second API replica
     volumes:
+      - ${MV_DATA_DIR:-./data}/license:/data/license
+      - machine_id:/run/mv-machine:ro
       - ${MV_DATA_DIR:-./data}/models:/data/models
       - ${MV_DATA_DIR:-./data}/snapshots:/data/snapshots # written by the engine or the demo feed; retention deletes here
       - ${MV_DATA_DIR:-./data}/recordings:/data/recordings # written by MediaMTX; retention sweeps deleted cameras
@@ -263,3 +292,4 @@ volumes:
   redisdata:
   caddy_data:
   caddy_config:
+  machine_id:

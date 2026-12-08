@@ -26,9 +26,11 @@ Berdasarkan hasil **MoM TSI**, produk berevolusi menjadi platform video analytic
 | **P0** (Quick Win) | **#7** Tema General | White-label UI, hapus branding safari, `APP_NAME` & branding di `SiteSettings` | `zoo-vision-fe`, `apps/api` |
 | **P1** (Fondasi) | **#5** Multi-UseCase per Kamera | Refactor `Camera` (1) → `CameraUseCase` (0..N), single-stream fan-out di `CameraWorker`, per-usecase FPS, `SiteSettings.maxUseCasesPerCamera` | `packages/contracts`, `apps/api`, `services/engine` |
 | **P1** (Fondasi) | **#1, #6** Camera-Centric UI & Summary | Area Operasional → Camera List (mini-summary per use case) → Camera Detail + 3-Slot UI Registry (Generic + Custom override) | `packages/contracts`, `apps/api`, `zoo-vision-fe` |
-| **P2A** (Komersial) | **#3** Lisensi Hybrid | Offline signed Ed25519 license (`maxCameras`, `maxUseCasesPerCamera`, kuota per `useCase`, `features`), UI aktivasi & CLI issuer | `apps/api`, `zoo-vision-fe`, repo internal `license-issuer` |
+| **P2A-0** (Prasyarat) | Persiapan Repo & Legal | Repo pindah ke private org, ganti `LICENSE` (proprietary), rapikan URL model privat | `zoo-vision`, `zoo-vision-fe` |
+| **P2A** (Komersial) | **#3** Lisensi Hybrid | Offline signed Ed25519 (`mv1.<b64url(payload)>.<b64url(sig)>`, multi-key `kid`, trial 30 hari, init-container `machineId`, anti clock-rollback, soft downgrade + cap deterministik), `packages/license`, UI aktivasi & CLI issuer | `packages/license`, `apps/api`, `zoo-vision-fe`, `deploy/`, repo internal `magnivision-license-issuer` |
 | **P2B** (Integrasi) | **#4** OpenAPI & Webhook | Tag/docs Public Integration API + `WebhookEndpoint` + BullMQ async delivery + HMAC signature | `apps/api`, `zoo-vision-fe` |
-| **P3** (Distribusi) | **#8** Packaging Multi-Client | Single GHCR image + model pack sesuai lisensi + offline bundle untuk site air-gapped | `deploy/`, `.github/workflows/`, `tools/` |
+| **P3A** (Distribusi Online) | **#8** Packaging Multi-Client | Single release image via configurable registry (`MV_REGISTRY`: GHCR atau self-hosted Zot/Harbor/`registry:2`), deploy bundle + `install.sh` + `mvctl`, model generik ikut install & model custom via registry privat | `deploy/`, `.github/workflows/`, `tools/` |
+| **P3B** (Distribusi Offline) | **#8** Offline Bundle | Script bundle USB air-gapped (images + model + `.deb` cache) dibuat per client saat dibutuhkan | `tools/` |
 
 ---
 
@@ -332,65 +334,94 @@ Aturan main untuk tim FE (3 Kategori Custom UI):
 
 ## 4. Prioritas 2A — Sistem Hybrid License (MoM #3 & Pondasi MoM #8)
 
-### 4.1 Model Bisnis & Struktur Payload Lisensi
-Lisensi menggunakan skema **Hybrid Offline Signed License** berbasis tanda tangan digital **Ed25519** (format file `.lic` = JSON payload + signature base64). Tidak memerlukan koneksi internet ke server lisensi.
+### 4.1 Model Bisnis, Format Token & Struktur Payload Lisensi
+Lisensi menggunakan skema **Hybrid Offline Signed License** berbasis tanda tangan digital **Ed25519** (`node:crypto`, tanpa dependency pihak ketiga). Tidak memerlukan koneksi internet ke server lisensi.
 
+**Format File `.lic` (Signed Raw Bytes — bukan canonical JSON):**
+```text
+mv1.<base64url(utf8_json_payload)>.<base64url(ed25519_signature_over_mv1_dot_b64payload)>
+```
+- Issuer menandatangani langsung raw ASCII bytes dari string `"mv1." + base64url(payload)` sehingga tidak pernah terjadi kegagalan verifikasi akibat perbedaan serialisasi JSON antar issuer dan verifier.
+- Format teks satu baris ini mudah di-upload sebagai file `.lic` maupun di-copy-paste langsung di UI; CLI `inspect` cukup men-decode segmen payload.
+
+**Struktur JSON Payload (di dalam segmen base64url):**
 ```json
 {
-  "payload": {
-    "schemaVersion": 1,
-    "licenseId": "lic_2026_tsi_001",
-    "customer": "Taman Safari Indonesia",
-    "machineId": "e3b0c44298fc1c149afbf4c8996fb924...",
-    "issuedAt": "2026-11-25T00:00:00Z",
-    "expiresAt": "2027-11-25T23:59:59Z",
-    "graceDays": 14,
-    "maxCameras": 16,
-    "maxUseCasesPerCamera": 4,
-    "useCases": {
-      "vehicle_gate": 4,
-      "cashier_presence": 4,
-      "restaurant_counter": 2,
-      "restaurant_table": 2
-    },
-    "features": ["webhooks", "pdf_export"]
+  "schemaVersion": 1,
+  "kid": "mv-prod-2026-01",
+  "type": "standard",
+  "licenseId": "lic_2026_tsi_001",
+  "customer": "Taman Safari Indonesia",
+  "machineId": "e3b0c44298fc1c149afbf4c8996fb924...",
+  "issuedAt": "2026-11-25T00:00:00Z",
+  "expiresAt": "2027-11-25T23:59:59Z",
+  "graceDays": 14,
+  "maxCameras": 16,
+  "maxUseCasesPerCamera": 4,
+  "useCases": {
+    "vehicle_gate": 4,
+    "cashier_presence": 4,
+    "restaurant_counter": 2,
+    "restaurant_table": 2
   },
-  "signature": "<base64-ed25519-signature-of-canonical-payload>"
+  "features": ["webhooks", "pdf_export"]
 }
 ```
+- **Key Rotation (`kid`):** `packages/license` menanam **map beberapa public key** (`kid -> publicKeyPem`). Kunci baru dapat diperkenalkan tanpa membatalkan lisensi client lama, dan kunci yang kompromi dapat dicabut.
+- **Tipe Lisensi (`standard` vs `trial`):**
+  - `standard`: wajib mencocokkan `machineId` host secara eksak.
+  - `trial`: mendukung `machineId: "*"` khusus PoC/sales, dengan **hard cap di verifier** (durasi `expiresAt - issuedAt <= 35 hari`, default 30 hari) agar tidak mungkin menerbitkan lisensi wildcard berjangka panjang.
 
-### 4.2 Hardware Fingerprint (`machineId`)
-- Dihasilkan oleh `apps/api` dari gabungan identifier host yang di-mount read-only ke container `api`:
-  - `/etc/machine-id` (Linux systemd machine ID) + `/sys/class/dmi/id/product_uuid` (jika tersedia), di-hash SHA-256.
-  - Fallback untuk dev/non-Linux: machine identifier tersimpan di volume data.
-- Ditampilkan di menu **Settings → License** lengkap dengan tombol *Copy* untuk proses aktivasi offline.
+### 4.2 Hardware Fingerprint (`machineId`) & Init Container
+- Di Linux, `/sys/class/dmi/id/product_uuid` berizin `0400` (`root:root`), sementara container `api` berjalan sebagai non-root `USER node` (uid 1000).
+- **Solusi:** init container ringan (`machine-id-init`, memakai ulang image `magnivision-api` dengan `user: "0:0"` — nol image tambahan) berjalan **setiap `docker compose up`**:
+  1. Membaca read-only `/host/machine-id` (`/etc/machine-id`) dan `/host/product-uuid` (`/sys/class/dmi/id/product_uuid`, jika tersedia).
+  2. Menghitung `SHA-256` deterministik lalu menulis hash tersebut (mode `0644`) ke shared runtime volume `/run/mv-machine/machine-id`, kemudian exit.
+  3. Container `api` (`uid 1000`) membaca `/run/mv-machine/machine-id` secara read-only.
+- **Fallback Dev/Non-Linux:** bila file fingerprint host tidak tersedia (Windows/macOS dev tanpa init container), API memakai identifier lokal persisten di `${MV_DATA_DIR}` dan menandainya sebagai mode dev.
+- Ditampilkan di menu **Settings → License** lengkap dengan tombol *Copy* dan juga tersedia lewat CLI `node dist/cli.js machine-id`.
 
-### 4.3 Aturan Enforcement & Grace Period (`apps/api/src/license/`)
-1. **Penyimpanan:** File lisensi disimpan di `${DATA_DIR}/license.lic` (atau di-upload oleh `SUPERADMIN` via `PUT /api/v1/license`, langsung diverifikasi sebelum disimpan).
-2. **Validasi Saat Mutasi:**
-   - `POST /api/v1/cameras` & enable kamera → total kamera `enabled` `<= license.maxCameras`.
-   - `POST /api/v1/cameras/:id/usecases` & enable use case →
-     - `useCase` harus ada di `license.useCases` dengan kuota `> 0`,
-     - total `CameraUseCase` aktif untuk `useCase` tersebut di seluruh kamera `<= license.useCases[useCase]`,
-     - total `CameraUseCase` aktif pada kamera tersebut `<= min(license.maxUseCasesPerCamera, siteSettings.maxUseCasesPerCamera)`.
-3. **Katalog Use Case (`GET /api/v1/usecases`):**
-   - Hanya menandai `licensed: true` untuk use case yang memiliki kuota `> 0` pada lisensi aktif.
-   - Use case tidak berlisensi disembunyikan dari operasional & menu Reports (atau tampil terpisah di halaman License/Add-ons jika diinginkan bisnis).
-4. **Status & Grace Period:**
-   - **Valid (`ACTIVE`):** berjalan penuh.
-   - **Mendekati expired (≤ 30 hari):** banner peringatan di UI untuk `MANAGER` & `SUPERADMIN`, plus system event `license_expiring`.
-   - **Grace Period (`GRACE`, sampai `expiresAt + graceDays`):** sistem tetap berjalan normal sambil menampilkan warning prominen agar operasional client tidak tiba-tiba mati mendadak.
-   - **Expired / Invalid / Missing (`EXPIRED` / `UNLICENSED`):**
-     - **Data tetap aman (Read-Only):** user tetap bisa login, melihat riwayat Event/Report, dan mengekspor CSV/PDF.
-     - Engine berhenti menerima/memproses analitik baru (snapshot `/internal/engine/cameras` mengembalikan `[]`) dan API menolak aktivasi kamera/use case baru sampai lisensi valid di-upload.
+### 4.3 Penyimpanan, Anti Clock-Rollback & Aturan Enforcement (`apps/api/src/license/`)
+1. **Penyimpanan Hybrid (File + DB State):**
+   - **File `${MV_DATA_DIR}/license.lic` adalah source of truth** (di-upload oleh `MANAGER` atau `SUPERADMIN` via `PUT /api/v1/license` dengan atomic write `temp + rename`, atau ditaruh langsung oleh `install.sh`/teknisi). Kelebihannya: `pg_dump`/`pg_restore` antar server tidak akan menimpa lisensi mesin target.
+   - **Tabel Postgres `LicenseState`** (singleton `id = 1`, `CHECK (id = 1)`) menyimpan state runtime: `lastSeenAt` (high-water mark anti clock-rollback), `lastLicenseId`, `installedAt`, `installedBy`, `lastExpiryWarningAt`.
+2. **Anti Clock-Rollback:**
+   - Background job memperbarui `LicenseState.lastSeenAt` secara berkala (misal tiap 10 menit, hanya maju ke depan `now > lastSeenAt`).
+   - Jika waktu server saat ini mundur **lebih dari 24 jam** di belakang `lastSeenAt`, status lisensi berubah menjadi **`CLOCK_TAMPERED`** (mode read-only & engine pause) sampai jam sistem dipulihkan.
+3. **Validasi Saat Mutasi & Feature Gating:**
+   - `POST /api/v1/cameras` & enable kamera (`PATCH /api/v1/cameras/:id`) → total kamera `enabled` `<= license.maxCameras` (`403 LICENSE_QUOTA_EXCEEDED`).
+   - `POST /api/v1/cameras/:id/usecases` & enable use case (`PATCH /api/v1/cameras/:id/usecases/:useCase`) →
+     - `useCase` harus ada di `license.useCases` dengan kuota `> 0` (`403 LICENSE_USE_CASE_NOT_LICENSED`),
+     - total `CameraUseCase` aktif untuk `useCase` tersebut di seluruh kamera `<= license.useCases[useCase]` (`403 LICENSE_QUOTA_EXCEEDED`),
+     - total `CameraUseCase` aktif pada kamera tersebut `<= min(license.maxUseCasesPerCamera, siteSettings.maxUseCasesPerCamera)` (`409 MAX_USE_CASES_REACHED`).
+   - **Feature Gating (`license.features`):**
+     - `webhooks` → meng-gate mutasi & pengiriman modul Webhooks (`/api/v1/webhooks*` & BullMQ dispatcher; read log tetap diizinkan atau `403 LICENSE_FEATURE_DISABLED` pada create/enable/test).
+     - `pdf_export` → meng-gate pembuatan PDF export job baru (`POST /api/v1/exports/jobs` → `403 LICENSE_FEATURE_DISABLED`; unduh job lama & CSV export tetap terbuka agar data tetap bisa diakses).
+4. **Soft Downgrade + Cap Deterministik:**
+   - Saat lisensi baru di-upload dengan kuota **lebih kecil** dari kamera atau use case yang sedang aktif, upload **tetap diterima** (tidak memblokir renewal).
+   - UI menampilkan peringatan **`OVER_QUOTA`** dan API memblokir penambahan/aktivasi kamera atau use case baru pada kuota yang terlampaui.
+   - Di `/internal/engine/cameras`, API menerapkan **cap deterministik**: hanya mengirim maksimal `maxCameras` kamera aktif tertua (`createdAt ASC, id ASC`), maksimal `effectiveMax` use case aktif per kamera (`createdAt ASC, useCase ASC`), dan maksimal `license.useCases[uc]` instance aktif tertua per jenis use case. Sisanya dipause oleh engine sampai admin menonaktifkan kelebihan kuota di UI.
+5. **Katalog Use Case (`GET /api/v1/usecases`):**
+   - Menandai `licensed: true` dan `quota: number` hanya untuk use case dengan kuota `> 0` pada lisensi aktif/grace.
+   - Use case tidak berlisensi disembunyikan dari operasional & menu Reports (atau tampil terpisah di halaman License/Add-ons).
+6. **Status & Grace Period:**
+   - **`ACTIVE`:** berjalan penuh. Bila sisa masa berlaku `≤ 30 hari`, UI menampilkan banner peringatan untuk `MANAGER` & `SUPERADMIN` dan job menulis system event `license_expiring` (di-dedup agar tidak spam).
+   - **`GRACE` (`expiresAt` s/d `expiresAt + graceDays`):** sistem tetap berjalan normal sambil menampilkan warning prominen agar operasional client tidak mati mendadak.
+   - **`EXPIRED` / `UNLICENSED` / `INVALID` / `MACHINE_MISMATCH` / `CLOCK_TAMPERED`:**
+     - **Data tetap aman (Read-Only):** user tetap bisa login, melihat riwayat Event/Interval/Report, dan mengekspor CSV.
+     - `/internal/engine/cameras` mengembalikan `[]` (engine berhenti menjalankan analitik baru) dan API menolak aktivasi kamera/use case baru sampai lisensi valid dipasang / jam sistem diperbaiki.
 
 ### 4.4 Keypair Development vs Production & License Issuer CLI
+- **Package bersama (`packages/license`):** berisi skema payload, verifikasi Ed25519 (`mv1`), helper `kid` keyring, dan evaluasi status/kuota — hanya memuat **public key** (tidak pernah menyimpan private key).
 - **Keypair terpisah:**
-  - **Production:** hanya **Public Key Production** yang ditanam di dalam Docker image `api` saat CI build. **Tidak ada** flag `.env` untuk menonaktifkan lisensi pada build production.
-  - **Development / CI:** memakai **Dev Public Key** + file `dev.lic` (`machineId: "*"`, semua use case kuota besar) khusus build non-production, sehingga developer tetap bekerja tanpa hambatan lisensi.
-- **License Issuer CLI:**
-  - Disimpan pada repo private internal terpisah (misal `magnivision-license-issuer`) bersama arsip JSON log lisensi yang pernah diterbitkan ke tiap client.
-  - **Private Key Production** disimpan aman di luar git (password manager / Vault internal).
+  - **Production:** hanya **Public Keys Production** (`kid -> PEM`) yang ditanam di dalam Docker image `api` saat CI release build. **Tidak ada** flag `.env` untuk menonaktifkan lisensi pada build production.
+  - **Development / CI:** build non-production (`MV_LICENSE_MODE=dev` hanya aktif bila `NODE_ENV !== 'production'` atau build flag dev) memakai **Dev Public Key** + `dev.lic` otomatis (`type: "trial"`, `machineId: "*"`, seluruh use case & fitur aktif) sehingga developer & e2e test bekerja tanpa hambatan.
+- **License Issuer CLI (`magnivision-license-issuer`):**
+  - Disimpan di repo private internal terpisah dengan akses terbatas.
+  - Berisi CLI `mv-license` (`keygen`, `issue`, `verify`, `inspect`), folder `issued/` (log/arsip metadata seluruh lisensi yang diterbitkan), dan `sites.yaml` (daftar client, server, `machineId`, versi terpasang, tanggal expired).
+  - **Private Key Production** disimpan terenkripsi dengan passphrase (misal `age`) dan dipegang oleh **2 orang** terpisah — **tidak pernah disimpan di repo git mana pun**.
+
+*(Catatan keamanan realistis: lisensi offline menahan penggunaan jujur/komersial, sementara akses `root` fisik di server on-prem selalu dapat membongkar sistem; perlindungan penuh adalah gabungan repo private, lisensi, pemisahan model custom, dan kontrak komersial.)*
 
 ---
 
@@ -476,16 +507,17 @@ model WebhookDelivery {
 
 ## 6. Prioritas 3 — Packaging Multi-Client & Escape Hatch Plugin Container (MoM #8)
 
-### 6.1 Distribusi 1 Repo untuk Semua Client (Tanpa Perlu Ubuntu CD Mirror)
-- **Single Release Images:** CI (`.github/workflows/`) mem-build & mem-publish 3 image berversi (`vX.Y.Z`) ke **Private GitHub Container Registry (GHCR)**:
-  - `ghcr.io/<org>/magnivision-api:vX.Y.Z`
-  - `ghcr.io/<org>/magnivision-engine:vX.Y.Z`
-  - `ghcr.io/<org>/magnivision-web:vX.Y.Z`
-- **Model Pack per Use Case:** `models/manifest.json` menandai setiap file `.onnx` dengan tag `useCases: [...]`. `tools/fetch_models.py --license /data/license.lic` (atau `--usecases ...`) hanya mengunduh bobot model yang dibutuhkan client tersebut dari private object storage / release server.
-- **Update di Site Client:**
-  - **Site Online (punya internet):** `deploy/update.sh` login dengan read-only GHCR deploy token per client → `docker compose pull && docker compose up -d`.
-  - **Site Offline / Air-Gapped:** script `tools/build_offline_bundle.sh vX.Y.Z --usecases ...` mengemas 1 bundle USB berisi: (a) `docker save` images, (b) file `.onnx` sesuai use case client, dan (c) mini `.deb` offline cache (~300–500 MB khusus `docker-ce` & `nvidia-container-toolkit` — jauh lebih praktis daripada Ubuntu CD mirror penuh).
-  - **Kapan baru butuh self-hosted mirror/Harbor?** Hanya jika jumlah server client sudah puluhan/ratusan atau ada regulasi client yang mewajibkan pull image dari server domestik.
+### 6.1 Distribusi 1 Repo untuk Semua Client (Configurable Registry: GHCR atau Self-Hosted)
+- **Single Release Images (`MV_REGISTRY`):** CI (`.github/workflows/`) mem-build & mem-publish 3 image berversi (`vX.Y.Z`) saat ada git tag ke registry yang dikonfigurasi melalui `MV_REGISTRY` (fleksibel: **Private GHCR** maupun **Self-Hosted Registry** seperti **Zot / Harbor / `registry:2`**):
+  - `${MV_REGISTRY}/magnivision-api:vX.Y.Z`
+  - `${MV_REGISTRY}/magnivision-engine:vX.Y.Z`
+  - `${MV_REGISTRY}/magnivision-web:vX.Y.Z` *(runtime-configurable, tanpa `NEXT_PUBLIC_*` per client)*
+- **Model Generik vs Model Custom:**
+  - Bobot **model generik** (total ~200 MB, misal YOLO standar & ANPR) ikut ter-install sekaligus saat instalasi agar tidak terjadi masalah *chicken-and-egg* sebelum `.lic` di-upload — didistribusikan dari private registry (data-only OCI image) atau private object storage (misal Cloudflare R2).
+  - **Model khusus / proprietary milik client tertentu** dipisahkan dan hanya didistribusikan ke client yang berlisensi (misal repo registry privat khusus client atau bundle offline).
+- **Bundle Deploy & Operasional di Site Client (Tanpa Source Code):**
+  - **P3A — Site Online:** server client hanya menerima `magnivision-deploy-vX.Y.Z.tar.gz` (compose image-based tanpa `build:`, `.env.example`, `caddy/`, `mediamtx.yml`, `install.sh`, `mvctl`). `sudo ./install.sh` mengecek GPU, men-generate secret `.env`, mengatur `chown 1000:1000`, login ke `${MV_REGISTRY}`, pull image + model generik, migrate & `create_admin`, lalu menampilkan URL dashboard & `machineId`. Update rutin memakai `sudo mvctl update vX.Y.Z` (otomatis `pg_dump` backup → pull → migrate → `up -d`; rollback cukup ke tag versi sebelumnya).
+  - **P3B — Site Offline / Air-Gapped:** script `tools/build_offline_bundle.sh vX.Y.Z` (dibuat per client hanya saat dibutuhkan) mengemas 1 bundle USB berisi: (a) paket deploy, (b) `docker save` images, (c) model `.onnx` yang diperlukan, dan (d) mini `.deb` offline cache (~300–500 MB khusus `docker-ce` & `nvidia-container-toolkit`).
 
 ### 6.2 Escape Hatch: External Plugin Container (Tahap Lanjut)
 Jika suatu saat ada use case khusus yang memerlukan dependency AI berat atau berkonflik dengan engine utama (misalnya VLM, Face Recognition, atau OCR/PyTorch versi berbeda):
@@ -505,9 +537,11 @@ Jika suatu saat ada use case khusus yang memerlukan dependency AI berat atau ber
 | **Phase P1A** | `packages/contracts` + Prisma migration + `apps/api` multi-usecase | Schema `CameraUseCase` + `summary` metadata + endpoint CRUD/config per use case + `SiteSettings.maxUseCasesPerCamera` + e2e tests lulus. |
 | **Phase P1B** | `services/engine` single-stream fan-out + multi-slot status & debug | 1 kamera menjalankan hingga 4 use case simultan dengan 1 stream decode; live add/remove/toggle 1 use case tanpa drop stream atau reset counter use case lain; pytest lulus. |
 | **Phase P1C** | `zoo-vision-fe` Camera-Centric UI + 3-Slot Registry | Area Operasional tampil sebagai Camera List + summary per use case; halaman Camera Detail dengan tab per use case + modal `+ Add Use Case`; minimal 1 custom override (`vehicle_gate`) + fallback `_generic` berjalan. |
-| **Phase P2A** | Hybrid License module + CLI Issuer | Verifikasi Ed25519 offline, `machineId` di UI, enforcement `maxCameras` / `maxUseCasesPerCamera` / kuota per `useCase`, grace period, dan dev keypair terpisah. |
+| **Phase P2A-0** | Prasyarat repo & legal (`zoo-vision` + `zoo-vision-fe`) | Pindah ke private org, ganti file `LICENSE` menjadi proprietary, rapikan URL model privat. |
+| **Phase P2A** | `packages/license` + Hybrid License module + init container + CLI Issuer | Verifikasi Ed25519 raw bytes (`mv1`), multi-key `kid`, trial 30 hari, init-container `machineId`, anti clock-rollback (`CLOCK_TAMPERED`), enforcement kuota + `features`, soft downgrade + cap deterministik, UI License, dan dev keypair terpisah. |
 | **Phase P2B** | Public OpenAPI + Webhook module | `/api/integration-docs`, CRUD webhook + test event + BullMQ delivery dengan HMAC-SHA256 & retry + delivery log. |
-| **Phase P3** | GHCR release pipeline + model pack + offline bundle script | Update 1 repo untuk 2 profil client berbeda (beda lisensi, beda use case aktif) sukses tanpa rebuild per client. |
+| **Phase P3A** | Configurable registry (`MV_REGISTRY`) release pipeline + `install.sh` + `mvctl` | Rilis tag → 3 image (GHCR atau self-hosted Zot/Harbor/`registry:2`) + deploy bundle + model generik + update/rollback mulus untuk 2 profil client berbeda tanpa rebuild. |
+| **Phase P3B** | Offline bundle generator | `build_offline_bundle.sh` menghasilkan paket USB lengkap (images + model + `.deb` cache) untuk site air-gapped. |
 
 ### Checklist Verifikasi Kunci (End-to-End)
 1. **Multi-UseCase Fan-Out:** 1 kamera menjalankan `vehicle_gate` (10 FPS) + `cashier_presence` (2 FPS) secara bersamaan; verifikasi hanya ada 1 koneksi RTSP ke MediaMTX dan kedua use case menghasilkan `Event`/`Metric` terpisah tanpa tabrakan PK di `Metric`.

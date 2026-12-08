@@ -34,6 +34,7 @@ describe('mv_api database rights', () => {
     `DELETE FROM "Metric"`,
     `UPDATE "CameraUseCaseConfigVersion" SET "note" = 'x'`,
     `UPDATE "WebhookDelivery" SET "status" = 'DELIVERED'`,
+    `DELETE FROM "LicenseState"`,
   ])('mv_api cannot run: %s', async (sql) => {
     await expect(prisma.$executeRawUnsafe(sql)).rejects.toThrow(
       /permission denied/,

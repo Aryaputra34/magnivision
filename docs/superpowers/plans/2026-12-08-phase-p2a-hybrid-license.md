@@ -69,16 +69,16 @@
   - Add thorough `node --test` unit tests covering valid standard/trial, tampered byte, wrong `kid`, key rotation (2 keys), wildcard > 35 days rejected, grace period boundaries, clock rollback > 24h vs <= 24h.
   - Wire `"@magnivision/license": "file:../../packages/license"` in `apps/api/package.json` and copy `packages/license` in `apps/api/Dockerfile` (with build arg `MV_LICENSE_BUILD=prod|dev`, defaulting `prod` in release builds).
 
-- [ ] **Task 2 — System Contract Event (`packages/contracts/`):**
+- [x] **Task 2 — System Contract Event (`packages/contracts/`):**
   - Add `license_expiring` to `packages/contracts/usecases/system/events.schema.json` (fields: `licenseId`, `status` (`ACTIVE | GRACE`), `expiresAt`, `daysRemaining`) + example message.
   - Run `npm run generate && npm run check && npm test` in `packages/contracts`.
 
-- [ ] **Task 3 — Prisma Schema & Migration (`apps/api/prisma/`):**
+- [x] **Task 3 — Prisma Schema & Migration (`apps/api/prisma/`):**
   - Add singleton model `LicenseState` (`id Int @id @default(1)`, `lastSeenAt DateTime @db.Timestamptz(3)`, `lastLicenseId String?`, `installedAt DateTime? @db.Timestamptz(3)`, `installedBy String?`, `lastExpiryWarningAt DateTime? @db.Timestamptz(3)`, `updatedAt DateTime @updatedAt @db.Timestamptz(3)`).
   - Create migration `apps/api/prisma/migrations/<timestamp>_p2a_license_state/migration.sql` with `CHECK ("id" = 1)`, initial row seed (`id = 1, lastSeenAt = now()`), and `GRANT SELECT, INSERT, UPDATE ON "LicenseState" TO mv_api;`.
   - Run `npx prisma generate` and verify `append-only.e2e-spec.ts` remains green.
 
-- [ ] **Task 4 — Environment Config, Error Codes & CLI Commands (`apps/api/src/`):**
+- [x] **Task 4 — Environment Config, Error Codes & CLI Commands (`apps/api/src/`):**
   - Add `LICENSE_FILE` (default `/data/license/license.lic`), `MACHINE_ID_FILE` (default `/run/mv-machine/machine-id`), and `LICENSE_MODE` (`prod` | `dev`, forced to `prod` in production Docker build) to `apps/api/src/config/env.ts` and `env.spec.ts`.
   - Add the 5 license error codes to `apps/api/src/common/errors.ts`.
   - Add `machine-id` and `write-machine-id` commands to `apps/api/src/cli.ts`:

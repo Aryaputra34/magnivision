@@ -45,6 +45,16 @@ export interface DiskLow {
   usedPercent: number;
   freeBytes: number;
 }
+/**
+ * This interface was referenced by `SystemEvents`'s JSON-Schema
+ * via the `definition` "license_expiring".
+ */
+export interface LicenseExpiring {
+  licenseId: string;
+  status: "ACTIVE" | "GRACE";
+  expiresAt: string;
+  daysRemaining: number;
+}
 
 export interface SystemIntervals {
   [k: string]: unknown;

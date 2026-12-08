@@ -44,6 +44,9 @@ describe('loadEnv', () => {
       MEDIAMTX_PASSWORD: undefined,
       WEBHOOK_ALLOW_PRIVATE_LAN: false,
       WEBHOOK_ALLOW_LOOPBACK: false,
+      LICENSE_FILE: '/data/license/license.lic',
+      MACHINE_ID_FILE: '/run/mv-machine/machine-id',
+      LICENSE_MODE: 'dev',
     });
   });
 
@@ -62,6 +65,9 @@ describe('loadEnv', () => {
       EVIDENCE_DIR: '/srv/evidence',
       GOTENBERG_URL: 'http://gotenberg:3000',
       MEDIAMTX_PLAYBACK_URL: 'http://mediamtx:9996',
+      LICENSE_FILE: '/srv/license/site.lic',
+      MACHINE_ID_FILE: '/run/custom/machine-id',
+      LICENSE_MODE: 'prod',
     });
     expect(env).toMatchObject({
       COOKIE_SECURE: false,
@@ -76,6 +82,9 @@ describe('loadEnv', () => {
       EVIDENCE_DIR: '/srv/evidence',
       GOTENBERG_URL: 'http://gotenberg:3000',
       MEDIAMTX_PLAYBACK_URL: 'http://mediamtx:9996',
+      LICENSE_FILE: '/srv/license/site.lic',
+      MACHINE_ID_FILE: '/run/custom/machine-id',
+      LICENSE_MODE: 'prod',
     });
   });
 
@@ -148,6 +157,7 @@ describe('loadEnv', () => {
       INGEST: 'maybe',
       JOBS: 'sometimes',
       MODEL_UPLOAD_MAX_BYTES: '0',
+      LICENSE_MODE: 'bypass',
     });
     for (const name of [
       'DATABASE_URL',
@@ -160,6 +170,7 @@ describe('loadEnv', () => {
       'INGEST',
       'JOBS',
       'MODEL_UPLOAD_MAX_BYTES',
+      'LICENSE_MODE',
     ]) {
       expect(message).toMatch(new RegExp(`^  ${name}: `, 'm'));
     }

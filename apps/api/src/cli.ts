@@ -1,4 +1,12 @@
-import { join } from 'node:path';
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { readHostFingerprintFiles } from '@magnivision/license';
 import { PrismaPg } from '@prisma/adapter-pg';
 import Redis from 'ioredis';
 import { normalizeUsername } from './auth/auth.service';
@@ -65,6 +73,8 @@ const USAGE = [
   '       MV_ADMIN_PASSWORD=... node dist/cli.js reset-password --username <u>',
   '       MV_DEMO=on DEMO_PASSWORD=... node dist/cli.js demo-seed',
   '       node dist/cli.js demo-feed [--backfill-days N]',
+  '       node dist/cli.js write-machine-id [--out <path>] [--machine-id-path <path>] [--product-uuid-path <path>]',
+  '       node dist/cli.js machine-id [--file <path>]',
 ].join('\n');
 
 async function createSuperadminCommand(
@@ -242,6 +252,75 @@ async function demoFeedCommand(
   }
 }
 
+/**
+ * Runs inside the root `machine-id-init` container on Linux to hash read-only host identity files
+ * (`/etc/machine-id`, `/sys/class/dmi/id/product_uuid`) and write the SHA-256 hex for the non-root API.
+ */
+function writeMachineIdCommand(args: string[], env: NodeJS.ProcessEnv): number {
+  const outPath =
+    arg(args, '--out') ?? env.MACHINE_ID_FILE ?? '/run/mv-machine/machine-id';
+  const machineIdPath = arg(args, '--machine-id-path') ?? '/host/machine-id';
+  const productUuidPath =
+    arg(args, '--product-uuid-path') ?? '/host/product-uuid';
+
+  const fingerprint = readHostFingerprintFiles({
+    machineIdPath,
+    productUuidPath,
+  });
+  if (!fingerprint) {
+    console.error(
+      `write-machine-id: could not read host identity from ${machineIdPath} or ${productUuidPath}`,
+    );
+    return 1;
+  }
+
+  mkdirSync(dirname(outPath), { recursive: true });
+  const tmpPath = `${outPath}.tmp.${process.pid}`;
+  writeFileSync(tmpPath, `${fingerprint.machineId}\n`, {
+    encoding: 'utf8',
+    mode: 0o644,
+  });
+  try {
+    chmodSync(tmpPath, 0o644);
+  } catch {
+    // chmod may be a no-op on Windows
+  }
+  renameSync(tmpPath, outPath);
+  console.log(
+    `write-machine-id: wrote ${outPath} (sources: ${fingerprint.sources.join(', ')})`,
+  );
+  return 0;
+}
+
+/** Prints the active host machineId (from MACHINE_ID_FILE or directly from host identity files). */
+function machineIdCommand(args: string[], env: NodeJS.ProcessEnv): number {
+  const filePath =
+    arg(args, '--file') ?? env.MACHINE_ID_FILE ?? '/run/mv-machine/machine-id';
+  try {
+    const value = readFileSync(filePath, 'utf8').trim();
+    if (value) {
+      console.log(value);
+      return 0;
+    }
+  } catch {
+    // fall through to direct host probe
+  }
+
+  const fingerprint = readHostFingerprintFiles({
+    machineIdPath: '/etc/machine-id',
+    productUuidPath: '/sys/class/dmi/id/product_uuid',
+  });
+  if (fingerprint) {
+    console.log(fingerprint.machineId);
+    return 0;
+  }
+
+  console.error(
+    `machine-id: not found at ${filePath} and host identity files are unavailable`,
+  );
+  return 1;
+}
+
 /** The command line; returns the exit code. Exported for the tests. */
 export async function runCli(
   argv: string[],
@@ -257,6 +336,10 @@ export async function runCli(
       return demoSeedCommand(env);
     case 'demo-feed':
       return demoFeedCommand(rest, env);
+    case 'write-machine-id':
+      return writeMachineIdCommand(rest, env);
+    case 'machine-id':
+      return machineIdCommand(rest, env);
     default:
       console.error(USAGE);
       return 1;

@@ -1,0 +1,5 @@
+# Used by `docker build -f deploy/models/Dockerfile .` (context = repo root)
+*
+!services/engine/models/manifest.json
+!tools/fetch_models.py
+!deploy/models/sync-models.sh

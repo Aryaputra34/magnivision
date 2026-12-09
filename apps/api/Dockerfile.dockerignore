@@ -1,11 +1,13 @@
 # Used by `docker build -f apps/api/Dockerfile .` (context = repo root, which also holds model
-# weights and videos): send only the two packages the image is built from.
+# weights and videos): send only the packages the image is built from.
 *
 !packages/contracts
+!packages/license
 !apps/api
 
 **/node_modules
 packages/contracts/test
+packages/license/test
 apps/api/dist
 apps/api/src/generated
 apps/api/test

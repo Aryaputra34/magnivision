@@ -7,7 +7,8 @@ FROM python:3.12-alpine AS fetch
 WORKDIR /build
 COPY services/engine/models/manifest.json ./manifest.json
 COPY tools/fetch_models.py ./fetch_models.py
-RUN python3 fetch_models.py --manifest manifest.json --dest /models \
+RUN --mount=type=secret,id=github_token,required=false \
+    python3 fetch_models.py --manifest manifest.json --dest /models --token-file /run/secrets/github_token \
  && cp manifest.json /models/manifest.json
 
 FROM alpine:3.21

@@ -118,6 +118,8 @@ jobs:
           push: true
           tags: ${{ needs.prepare.outputs.registry }}/magnivision-${{ matrix.name }}:${{ needs.prepare.outputs.version }}
           build-args: ${{ matrix.build_args }}
+          secrets: |
+            github_token=${{ secrets.MODELS_REPO_TOKEN || secrets.GITHUB_TOKEN }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
 

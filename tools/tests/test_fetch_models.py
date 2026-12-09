@@ -74,4 +74,70 @@ def test_repo_manifest_is_well_formed():
     assert entries and len({e.file for e in entries}) == len(entries)
     for e in entries:
         assert re.fullmatch(r"[0-9a-f]{64}", e.sha256) and e.size > 0
-        assert e.url == f"https://github.com/Aryaputra34/magnivision/releases/download/models-v1/{e.file}"
+        assert e.url == f"https://github.com/MAGNET-BUSDEV/magnivision/releases/download/models-v1/{e.file}"
+
+
+def test_resolve_token_prefers_explicit_then_file_then_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("GITHUB_TOKEN", "env-gh-token")
+    monkeypatch.delenv("MV_MODELS_TOKEN", raising=False)
+    token_file = tmp_path / "tok"
+    token_file.write_text("file-token\n", encoding="utf-8")
+
+    assert fm.resolve_token(token="explicit", token_file=token_file) == "explicit"
+    assert fm.resolve_token(token_file=token_file) == "file-token"
+    assert fm.resolve_token(token_file=tmp_path / "missing") == "env-gh-token"
+
+
+def test_github_private_release_download_uses_asset_api_and_cache(tmp_path, monkeypatch):
+    calls = []
+
+    class FakeResp:
+        def __init__(self, body: bytes):
+            self._body = body
+            self._pos = 0
+
+        def read(self, n=-1):
+            if n < 0:
+                chunk = self._body[self._pos:]
+                self._pos = len(self._body)
+                return chunk
+            chunk = self._body[self._pos:self._pos + n]
+            self._pos += len(chunk)
+            return chunk
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    def fake_open(req, timeout=60):
+        calls.append((req.full_url, dict(req.header_items())))
+        if req.full_url.endswith("/releases/tags/models-v1"):
+            payload = json.dumps({
+                "assets": [
+                    {"name": "m1.onnx", "url": "https://api.github.com/repos/MAGNET-BUSDEV/magnivision/releases/assets/101"},
+                    {"name": "m2.onnx", "url": "https://api.github.com/repos/MAGNET-BUSDEV/magnivision/releases/assets/102"},
+                ]
+            }).encode("utf-8")
+            return FakeResp(payload)
+        return FakeResp(DATA)
+
+    monkeypatch.setattr(fm._URL_OPENER, "open", fake_open)
+    cache = {}
+    for name in ("m1.onnx", "m2.onnx"):
+        e = fm.ModelEntry(
+            file=name,
+            sha256=hashlib.sha256(DATA).hexdigest(),
+            size=len(DATA),
+            url=f"https://github.com/MAGNET-BUSDEV/magnivision/releases/download/models-v1/{name}",
+        )
+        assert fm.fetch(e, tmp_path / "dest", token="ghs_test", release_cache=cache) == "fetched"
+
+    # Release metadata fetched once and cached; each asset fetched with octet-stream Accept header
+    assert len(calls) == 3
+    assert calls[0][0] == "https://api.github.com/repos/MAGNET-BUSDEV/magnivision/releases/tags/models-v1"
+    assert calls[1][0].endswith("/releases/assets/101")
+    assert calls[1][1]["Accept"] == "application/octet-stream"
+    assert calls[1][1]["Authorization"] == "Bearer ghs_test"
+    assert calls[2][0].endswith("/releases/assets/102")

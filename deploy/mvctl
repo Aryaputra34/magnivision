@@ -24,6 +24,7 @@ Commands:
                                    Options: --with-db <backup-dir> --yes
   restart [service...]           Restart all or specified services
   doctor                         Run host, disk, GPU, config, and health diagnostics
+  uninstall [options]            Uninstall MagniVision (--purge-data, --remove-images, --purge-all, --yes)
 EOF
 }
 
@@ -51,6 +52,10 @@ fi
 cd "$MV_INSTALL_DIR"
 [ -f "$MV_COMPOSE_FILE" ] || { echo "[mvctl] ERROR: Missing $MV_INSTALL_DIR/$MV_COMPOSE_FILE" >&2; exit 1; }
 [ -f ".env" ] || { echo "[mvctl] ERROR: Missing $MV_INSTALL_DIR/.env" >&2; exit 1; }
+if [ ! -r ".env" ]; then
+  echo "[mvctl] ERROR: Cannot read $MV_INSTALL_DIR/.env (permission denied). Run with sudo: sudo mvctl $CMD" >&2
+  exit 1
+fi
 
 log() { printf '[mvctl] %s\n' "$*"; }
 warn() { printf '[mvctl] WARNING: %s\n' "$*" >&2; }
@@ -129,10 +134,24 @@ do_backup() {
 
 case "$CMD" in
   status)
-    echo "Install Dir : $MV_INSTALL_DIR"
-    echo "Registry    : $(get_env_val MV_REGISTRY)"
-    echo "Version     : $(get_env_val MV_VERSION)"
-    echo "Profiles    : $(get_env_val COMPOSE_PROFILES)"
+    CADDY_MODE="$(get_env_val MV_CADDY_MODE)"
+    SITE_ADDR="$(get_env_val MV_SITE_ADDRESS)"
+    HTTP_PORT="$(get_env_val MV_HTTP_PORT)"
+    HTTPS_PORT="$(get_env_val MV_HTTPS_PORT)"
+    HTTP_PORT="${HTTP_PORT:-80}"
+    HTTPS_PORT="${HTTPS_PORT:-443}"
+    if [ "$CADDY_MODE" = "dev" ]; then
+      URL="http://${SITE_ADDR:-localhost}"
+      [ "$HTTP_PORT" != "80" ] && URL="${URL}:${HTTP_PORT}"
+    else
+      URL="https://${SITE_ADDR:-localhost}"
+      [ "$HTTPS_PORT" != "443" ] && URL="${URL}:${HTTPS_PORT}"
+    fi
+    echo "Install Dir   : $MV_INSTALL_DIR"
+    echo "Dashboard URL : $URL"
+    echo "Registry      : $(get_env_val MV_REGISTRY)"
+    echo "Version       : $(get_env_val MV_VERSION)"
+    echo "Profiles      : $(get_env_val COMPOSE_PROFILES)"
     echo ""
     dc ps
     ;;
@@ -262,6 +281,12 @@ case "$CMD" in
       warn "API healthcheck failed"
       exit 1
     fi
+    ;;
+
+  uninstall)
+    [ "$(id -u)" -eq 0 ] || die "Please run with sudo: sudo mvctl uninstall $*"
+    [ -x "$MV_INSTALL_DIR/uninstall.sh" ] || die "Uninstaller not found: $MV_INSTALL_DIR/uninstall.sh"
+    exec "$MV_INSTALL_DIR/uninstall.sh" --dir "$MV_INSTALL_DIR" "$@"
     ;;
 
   *)

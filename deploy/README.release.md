@@ -25,9 +25,22 @@ sudo MV_NON_INTERACTIVE=1 \
 
 ## Routine Operations (`mvctl`)
 
-- `mvctl status` — view service status, version, and registry
-- `mvctl machine-id` — print the hardware `machineId` for license issuance
-- `mvctl backup` — dump PostgreSQL + `.env` to `${MV_DATA_DIR}/backups/`
-- `mvctl update vX.Y.Z` — back up DB, pull new images + generic models, migrate, and restart
-- `mvctl rollback` — revert to the previous version (`--with-db <backup-dir>` to also restore DB)
-- `mvctl doctor` — inspect disk, GPU, container status, and API health
+Run with `sudo` (required to read root-only `.env` secrets):
+
+- `sudo mvctl status` — view dashboard URL, service status, version, and registry
+- `sudo mvctl machine-id` — print the hardware `machineId` for license issuance
+- `sudo mvctl backup` — dump PostgreSQL + `.env` to `${MV_DATA_DIR}/backups/`
+- `sudo mvctl update vX.Y.Z` — back up DB, pull new images + generic models, migrate, and restart
+- `sudo mvctl rollback` — revert to the previous version (`--with-db <backup-dir>` to also restore DB)
+- `sudo mvctl doctor` — inspect disk, GPU, container status, and API health
+- `sudo mvctl uninstall` — stop services & remove `mvctl` (keeps DB/data; pass `--purge-data`, `--remove-images`, or `--purge-all` for full cleanup)
+
+## Uninstall
+
+```bash
+# Safe uninstall (stops containers, removes mvctl, keeps database & recordings)
+sudo ./uninstall.sh
+
+# Full cleanup (removes containers, Postgres/Redis volumes, data folder, .env, and images)
+sudo ./uninstall.sh --purge-all
+```

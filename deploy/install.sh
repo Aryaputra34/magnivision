@@ -20,6 +20,11 @@ MV_ADMIN_NAME="${MV_ADMIN_NAME:-Administrator}"
 MV_ADMIN_PASSWORD="${MV_ADMIN_PASSWORD:-}"
 MV_SKIP_GPU_CHECK="${MV_SKIP_GPU_CHECK:-0}"
 MV_SKIP_ADMIN="${MV_SKIP_ADMIN:-0}"
+MV_HTTP_PORT="${MV_HTTP_PORT:-}"
+MV_HTTPS_PORT="${MV_HTTPS_PORT:-}"
+MV_WEB_PORT="${MV_WEB_PORT:-}"
+MV_API_PORT="${MV_API_PORT:-}"
+MV_REDIS_PORT="${MV_REDIS_PORT:-}"
 MV_SITE_ID="${MV_SITE_ID:-${SITE_ID:-}}"
 TELEMETRY_URL="${TELEMETRY_URL:-}"
 TELEMETRY_TOKEN="${TELEMETRY_TOKEN:-}"
@@ -183,6 +188,9 @@ DEFAULT_DATA_DIR="$(get_env_val MV_DATA_DIR)"
 [ -z "$MV_REGISTRY" ] && MV_REGISTRY="$(prompt_with_default "Container registry (MV_REGISTRY)" "$DEFAULT_REGISTRY")"
 [ -z "$MV_VERSION" ] && MV_VERSION="$(prompt_with_default "Release version (MV_VERSION)" "$DEFAULT_VERSION")"
 [ -z "$MV_SITE_ADDRESS" ] && MV_SITE_ADDRESS="$(prompt_with_default "Site hostname or IP (MV_SITE_ADDRESS)" "$DEFAULT_SITE_ADDRESS")"
+if [ "$MV_SITE_ADDRESS" = "0.0.0.0" ]; then
+  warn "MV_SITE_ADDRESS=0.0.0.0 is invalid for browser/WebRTC/TLS; use the server LAN IP or domain instead (MV_BIND_ADDR already binds 0.0.0.0)."
+fi
 [ -z "$MV_CADDY_MODE" ] && MV_CADDY_MODE="$(prompt_with_default "TLS mode (internal-tls|custom-tls|dev)" "$DEFAULT_CADDY_MODE")"
 [ -z "$COMPOSE_PROFILES" ] && COMPOSE_PROFILES="$(prompt_with_default "Compose profiles" "$DEFAULT_PROFILES")"
 [ -z "$MV_DATA_DIR" ] && MV_DATA_DIR="$(prompt_with_default "Data directory (MV_DATA_DIR)" "$DEFAULT_DATA_DIR")"
@@ -194,6 +202,13 @@ set_env_val "MV_CADDY_MODE" "$MV_CADDY_MODE"
 set_env_val "COMPOSE_PROFILES" "$COMPOSE_PROFILES"
 set_env_val "MV_DATA_DIR" "$MV_DATA_DIR"
 [ "$MV_CADDY_MODE" = "dev" ] && set_env_val "MV_COOKIE_SECURE" "false"
+
+# Optional custom host/internal port overrides passed via environment
+[ -n "$MV_HTTP_PORT" ] && set_env_val "MV_HTTP_PORT" "$MV_HTTP_PORT"
+[ -n "$MV_HTTPS_PORT" ] && set_env_val "MV_HTTPS_PORT" "$MV_HTTPS_PORT"
+[ -n "$MV_WEB_PORT" ] && set_env_val "MV_WEB_PORT" "$MV_WEB_PORT"
+[ -n "$MV_API_PORT" ] && set_env_val "MV_API_PORT" "$MV_API_PORT"
+[ -n "$MV_REDIS_PORT" ] && set_env_val "MV_REDIS_PORT" "$MV_REDIS_PORT"
 
 # Phase P4 passthru placeholders
 [ -n "$MV_SITE_ID" ] && set_env_val "MV_SITE_ID" "$MV_SITE_ID"
@@ -311,16 +326,25 @@ fi
 
 # 10. Print summary & machineId
 MACHINE_ID="$(docker compose -f docker-compose.release.yml exec -T api node dist/cli.js machine-id 2>/dev/null | tr -d '[:space:]' || true)"
-SCHEME="https"
-[ "$MV_CADDY_MODE" = "dev" ] && SCHEME="http"
+EFF_HTTP_PORT="$(get_env_val MV_HTTP_PORT)"
+EFF_HTTPS_PORT="$(get_env_val MV_HTTPS_PORT)"
+EFF_HTTP_PORT="${EFF_HTTP_PORT:-80}"
+EFF_HTTPS_PORT="${EFF_HTTPS_PORT:-443}"
+if [ "$MV_CADDY_MODE" = "dev" ]; then
+  DASHBOARD_URL="http://${MV_SITE_ADDRESS}"
+  [ "$EFF_HTTP_PORT" != "80" ] && DASHBOARD_URL="${DASHBOARD_URL}:${EFF_HTTP_PORT}"
+else
+  DASHBOARD_URL="https://${MV_SITE_ADDRESS}"
+  [ "$EFF_HTTPS_PORT" != "443" ] && DASHBOARD_URL="${DASHBOARD_URL}:${EFF_HTTPS_PORT}"
+fi
 
 echo ""
 echo "============================================================"
 echo " MagniVision $MV_VERSION installed successfully"
 echo "============================================================"
-echo " Dashboard URL : ${SCHEME}://${MV_SITE_ADDRESS}"
+echo " Dashboard URL : ${DASHBOARD_URL}"
 echo " Install Dir   : ${MV_INSTALL_DIR}"
 echo " Data Dir      : ${MV_DATA_DIR}"
 echo " Machine ID    : ${MACHINE_ID:-unavailable (check api logs)}"
-echo " CLI           : mvctl status | mvctl update <vX.Y.Z> | mvctl doctor"
+echo " CLI           : sudo mvctl status | sudo mvctl update <vX.Y.Z> | sudo mvctl doctor"
 echo "============================================================"

@@ -1,0 +1,144 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version tag (e.g. v1.0.0)"
+        required: true
+        type: string
+      registry:
+        description: "Override MV_REGISTRY (defaults to vars.MV_REGISTRY or ghcr.io/<owner>)"
+        required: false
+        type: string
+      fe_ref:
+        description: "Frontend git ref (tag/branch/sha) in magnivision-fe (defaults to version tag, fallback main)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      registry: ${{ steps.meta.outputs.registry }}
+      fe_ref: ${{ steps.meta.outputs.fe_ref }}
+      fe_repo: ${{ steps.meta.outputs.fe_repo }}
+    steps:
+      - name: Resolve release metadata
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            INPUT_REG="${{ inputs.registry }}"
+            INPUT_FE_REF="${{ inputs.fe_ref }}"
+          else
+            VERSION="${GITHUB_REF_NAME}"
+            INPUT_REG=""
+            INPUT_FE_REF=""
+          fi
+
+          REGISTRY="${INPUT_REG:-${{ vars.MV_REGISTRY }}}"
+          if [ -z "$REGISTRY" ]; then
+            OWNER_LOWER="$(printf '%s' '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+            REGISTRY="ghcr.io/${OWNER_LOWER}"
+          fi
+
+          FE_REPO="${{ vars.FE_REPO }}"
+          if [ -z "$FE_REPO" ]; then
+            FE_REPO="${{ github.repository_owner }}/magnivision-fe"
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "registry=$REGISTRY" >> "$GITHUB_OUTPUT"
+          echo "fe_ref=${INPUT_FE_REF:-$VERSION}" >> "$GITHUB_OUTPUT"
+          echo "fe_repo=$FE_REPO" >> "$GITHUB_OUTPUT"
+
+  build-images:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: api
+            context: .
+            file: apps/api/Dockerfile
+            build_args: MV_LICENSE_BUILD=prod
+            checkout_fe: false
+          - name: engine
+            context: services/engine
+            file: services/engine/Dockerfile
+            build_args: ""
+            checkout_fe: false
+          - name: models
+            context: .
+            file: deploy/models/Dockerfile
+            build_args: ""
+            checkout_fe: false
+          - name: web
+            context: _fe
+            file: _fe/Dockerfile
+            build_args: ""
+            checkout_fe: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout frontend repository
+        if: matrix.checkout_fe
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.prepare.outputs.fe_repo }}
+          ref: ${{ needs.prepare.outputs.fe_ref }}
+          token: ${{ secrets.FE_REPO_TOKEN || secrets.GITHUB_TOKEN }}
+          path: _fe
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to MV_REGISTRY
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ needs.prepare.outputs.registry }}
+          username: ${{ secrets.REGISTRY_USERNAME || github.actor }}
+          password: ${{ secrets.REGISTRY_PASSWORD || secrets.GITHUB_TOKEN }}
+
+      - name: Build and push magnivision-${{ matrix.name }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          tags: ${{ needs.prepare.outputs.registry }}/magnivision-${{ matrix.name }}:${{ needs.prepare.outputs.version }}
+          build-args: ${{ matrix.build_args }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  package-bundle:
+    needs: [prepare, build-images]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package magnivision-deploy tarball
+        run: bash tools/package_deploy_bundle.sh "${{ needs.prepare.outputs.version }}" release-artifacts
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: magnivision-deploy-${{ needs.prepare.outputs.version }}
+          path: release-artifacts/*
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-artifacts/*
+          generate_release_notes: true

@@ -1,0 +1,263 @@
+# MagniVision Production Release Stack (image-based, no build contexts).
+# Managed by install.sh and mvctl. Do not add `build:` directives here.
+name: magnivision
+
+services:
+  postgres:
+    image: postgres:17.11-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mv_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: magnivision
+      MV_API_DB_PASSWORD: ${MV_API_DB_PASSWORD:?set MV_API_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mv_owner -d magnivision"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4.11-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}"]
+    ports:
+      - "127.0.0.1:${MV_REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+  # One-shot: syncs generic AI model weights into ${MV_DATA_DIR}/models without removing custom client models.
+  models-init:
+    profiles: ["models-sync"]
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-models:${MV_VERSION:?set MV_VERSION in .env}
+    restart: "no"
+    volumes:
+      - ${MV_DATA_DIR:-./data}/models:/target
+
+  # One-shot: applies the Prisma migrations as the owner role, then exits.
+  api-migrate:
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-api:${MV_VERSION:?set MV_VERSION in .env}
+    command: ["npx", "prisma", "migrate", "deploy"]
+    restart: "no"
+    environment:
+      DATABASE_MIGRATE_URL: postgresql://mv_owner:${POSTGRES_PASSWORD}@postgres:5432/magnivision
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-shot (Linux servers): hashes read-only host identity files (including 0400 DMI product_uuid)
+  # as root and writes the SHA-256 machineId into a shared volume so the non-root `api` (uid 1000) can read it.
+  machine-id-init:
+    profiles: ["engine", "host-id"]
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-api:${MV_VERSION:?set MV_VERSION in .env}
+    user: "0:0"
+    restart: "no"
+    command:
+      [
+        "node",
+        "dist/cli.js",
+        "write-machine-id",
+        "--out",
+        "/run/mv-machine/machine-id",
+        "--machine-id-path",
+        "/host/machine-id",
+        "--product-uuid-path",
+        "/host/dmi/product_uuid",
+      ]
+    volumes:
+      - /etc/machine-id:/host/machine-id:ro
+      - /sys/class/dmi/id:/host/dmi:ro
+      - machine_id:/run/mv-machine
+
+  api:
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-api:${MV_VERSION:?set MV_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://mv_api:${MV_API_DB_PASSWORD}@postgres:5432/magnivision
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      CAMERA_URL_KEY: ${CAMERA_URL_KEY:?set CAMERA_URL_KEY in .env}
+      ENGINE_TOKEN: ${ENGINE_TOKEN:?set ENGINE_TOKEN in .env}
+      COOKIE_SECURE: ${MV_COOKIE_SECURE:-true}
+      APP_NAME: ${APP_NAME:-MagniVision}
+      SWAGGER: ${MV_SWAGGER:-off}
+      MODELS_DIR: /data/models
+      SNAPSHOT_DIR: /data/snapshots
+      RECORDINGS_DIR: /data/recordings
+      EVIDENCE_DIR: /data/evidence
+      EXPORTS_DIR: /data/exports
+      GOTENBERG_URL: ${MV_GOTENBERG_URL-http://gotenberg:3000}
+      MEDIAMTX_PLAYBACK_URL: ${MV_MEDIAMTX_PLAYBACK_URL-http://host.docker.internal:9996}
+      MEDIAMTX_API_URL: ${MV_MEDIAMTX_API_URL-http://host.docker.internal:9997}
+      MEDIAMTX_PASSWORD: ${MEDIAMTX_PASSWORD:-}
+      WEBHOOK_ALLOW_PRIVATE_LAN: ${MV_WEBHOOK_ALLOW_PRIVATE_LAN:-false}
+      LICENSE_FILE: /data/license/license.lic
+      MACHINE_ID_FILE: /run/mv-machine/machine-id
+      JOBS: "on"
+    volumes:
+      - ${MV_DATA_DIR:-./data}/license:/data/license
+      - machine_id:/run/mv-machine:ro
+      - ${MV_DATA_DIR:-./data}/models:/data/models
+      - ${MV_DATA_DIR:-./data}/snapshots:/data/snapshots
+      - ${MV_DATA_DIR:-./data}/recordings:/data/recordings
+      - ${MV_DATA_DIR:-./data}/evidence:/data/evidence
+      - ${MV_DATA_DIR:-./data}/exports:/data/exports
+    ports:
+      - "127.0.0.1:${MV_API_PORT:-3001}:3001"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      api-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  gotenberg:
+    image: gotenberg/gotenberg:8.38.1
+    command: ["gotenberg", "--api-timeout=70s"]
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11.7-alpine
+    restart: unless-stopped
+    ports:
+      - "${MV_BIND_ADDR:-0.0.0.0}:${MV_HTTP_PORT:-80}:${MV_HTTP_PORT:-80}"
+      - "${MV_BIND_ADDR:-0.0.0.0}:${MV_HTTPS_PORT:-443}:${MV_HTTPS_PORT:-443}"
+    environment:
+      MV_HTTP_PORT: ${MV_HTTP_PORT:-80}
+      MV_HTTPS_PORT: ${MV_HTTPS_PORT:-443}
+      MV_SITE_ADDRESS: ${MV_SITE_ADDRESS:-localhost}
+      MV_CADDY_MODE: ${MV_CADDY_MODE:-internal-tls}
+      MV_WEB_UPSTREAM: ${MV_WEB_UPSTREAM:-web:3000}
+      MV_MEDIAMTX_WEBRTC_UPSTREAM: ${MV_MEDIAMTX_WEBRTC_UPSTREAM:-host.docker.internal:8889}
+      MEDIAMTX_PASSWORD: ${MEDIAMTX_PASSWORD:-}
+    command:
+      - sh
+      - -c
+      - |
+        export MV_MEDIAMTX_BASIC=$$(printf 'mv:%s' "$$MEDIAMTX_PASSWORD" | base64 | tr -d '\n')
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - ${MV_DATA_DIR:-./data}/certs:/certs:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    profiles: ["web"]
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-web:${MV_VERSION:?set MV_VERSION in .env}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  mediamtx:
+    profiles: ["engine"]
+    image: bluenviron/mediamtx:1.21.1
+    restart: unless-stopped
+    user: "1000:1000"
+    network_mode: "host"
+    environment:
+      - MTX_PATHDEFAULTS_RECORDPATH=/recordings/%path/%Y-%m-%d_%H-%M-%S-%f
+      - MTX_AUTHINTERNALUSERS_0_PASS=${MEDIAMTX_PASSWORD:?set MEDIAMTX_PASSWORD in .env}
+      - MTX_WEBRTCADDITIONALHOSTS=${MV_SITE_ADDRESS:-localhost}
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+      - ${MV_DATA_DIR:-./data}/recordings:/recordings
+
+  magnivision-engine:
+    profiles: ["engine"]
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-engine:${MV_VERSION:?set MV_VERSION in .env}
+    restart: unless-stopped
+    user: "1000:1000"
+    network_mode: "host"
+    depends_on:
+      - mediamtx
+      - redis
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [ gpu, video ]
+    volumes:
+      - ${MV_DATA_DIR:-./data}/models:/app/models
+      - ${MV_DATA_DIR:-./data}/logs:/app/logs
+      - ${MV_DATA_DIR:-./data}/snapshots:/app/snapshots
+    environment:
+      - PYTHONUNBUFFERED=1
+      - REDIS_URL=redis://:${REDIS_PASSWORD}@127.0.0.1:${MV_REDIS_PORT:-6379}/0
+      - ENGINE_GROUP=default
+      - API_URL=http://127.0.0.1:${MV_API_PORT:-3001}
+      - ENGINE_TOKEN=${ENGINE_TOKEN:?set ENGINE_TOKEN in .env}
+      - DEVICE=cuda:0
+      - MV_MODELS_DIR=/app/models
+      - SNAPSHOT_DIR=/app/snapshots
+      - SNAPSHOT_RETENTION_DAYS=0
+      - PUBLISH_BOXES=${PUBLISH_BOXES:-false}
+
+  demo-seed:
+    profiles: ["demo"]
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-api:${MV_VERSION:?set MV_VERSION in .env}
+    command: ["node", "dist/cli.js", "demo-seed"]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://mv_api:${MV_API_DB_PASSWORD}@postgres:5432/magnivision
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      CAMERA_URL_KEY: ${CAMERA_URL_KEY:?set CAMERA_URL_KEY in .env}
+      ENGINE_TOKEN: ${ENGINE_TOKEN:?set ENGINE_TOKEN in .env}
+      MODELS_DIR: /data/models
+      MV_DEMO: ${MV_DEMO:-off}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    volumes:
+      - ${MV_DATA_DIR:-./data}/models:/data/models
+    depends_on:
+      api:
+        condition: service_healthy
+
+  demo-feed:
+    profiles: ["demo"]
+    image: ${MV_REGISTRY:?set MV_REGISTRY in .env}/magnivision-api:${MV_VERSION:?set MV_VERSION in .env}
+    command: ["node", "dist/cli.js", "demo-feed", "--backfill-days", "14"]
+    restart: unless-stopped
+    environment:
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      API_URL: http://api:3001
+      ENGINE_TOKEN: ${ENGINE_TOKEN:?set ENGINE_TOKEN in .env}
+      SNAPSHOT_DIR: /data/snapshots
+    volumes:
+      - ${MV_DATA_DIR:-./data}/snapshots:/data/snapshots
+    depends_on:
+      demo-seed:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:
+  machine_id:

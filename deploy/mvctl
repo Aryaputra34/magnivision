@@ -1,0 +1,272 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CONF_FILE="/etc/magnivision/install.conf"
+if [ -f "$CONF_FILE" ]; then
+  # shellcheck disable=SC1090
+  . "$CONF_FILE"
+fi
+
+MV_INSTALL_DIR="${MV_INSTALL_DIR:-}"
+MV_COMPOSE_FILE="${MV_COMPOSE_FILE:-docker-compose.release.yml}"
+
+usage() {
+  cat <<'EOF'
+Usage: mvctl [-d <install-dir>] <command> [args]
+
+Commands:
+  status                         Show current version, registry, and container status
+  logs [service...]              Follow container logs (--tail=100)
+  machine-id                     Print this server's MagniVision machineId
+  backup [label]                 Create pg_dump + .env backup in ${MV_DATA_DIR}/backups
+  update <vX.Y.Z> [--yes]        Backup DB, pull <vX.Y.Z> + generic models, migrate, and restart
+  rollback [vX.Y.Z] [options]    Roll back to previous (or given) version
+                                   Options: --with-db <backup-dir> --yes
+  restart [service...]           Restart all or specified services
+  doctor                         Run host, disk, GPU, config, and health diagnostics
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -d|--dir) MV_INSTALL_DIR="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) break ;;
+  esac
+done
+
+[ $# -gt 0 ] || { usage; exit 2; }
+CMD="$1"
+shift
+
+if [ -z "$MV_INSTALL_DIR" ]; then
+  if [ -f "./$MV_COMPOSE_FILE" ]; then
+    MV_INSTALL_DIR="$(pwd)"
+  else
+    echo "[mvctl] ERROR: Cannot locate $MV_COMPOSE_FILE. Run from deploy dir, pass -d <dir>, or install via install.sh." >&2
+    exit 1
+  fi
+fi
+
+cd "$MV_INSTALL_DIR"
+[ -f "$MV_COMPOSE_FILE" ] || { echo "[mvctl] ERROR: Missing $MV_INSTALL_DIR/$MV_COMPOSE_FILE" >&2; exit 1; }
+[ -f ".env" ] || { echo "[mvctl] ERROR: Missing $MV_INSTALL_DIR/.env" >&2; exit 1; }
+
+log() { printf '[mvctl] %s\n' "$*"; }
+warn() { printf '[mvctl] WARNING: %s\n' "$*" >&2; }
+die() { printf '[mvctl] ERROR: %s\n' "$*" >&2; exit 1; }
+
+dc() {
+  docker compose -f "$MV_COMPOSE_FILE" "$@"
+}
+
+get_env_val() {
+  local key="$1"
+  awk -v k="$key" '
+    $0 ~ "^" k "=" {
+      sub("^" k "=", "", $0)
+      print $0
+      exit
+    }
+  ' .env
+}
+
+set_env_val() {
+  local key="$1" val="$2"
+  local tmp
+  tmp="$(mktemp)"
+  MV_K="$key" MV_V="$val" awk '
+    BEGIN { k = ENVIRON["MV_K"]; v = ENVIRON["MV_V"]; found = 0 }
+    $0 ~ "^" k "=" {
+      print k "=" v
+      found = 1
+      next
+    }
+    { print }
+    END {
+      if (!found) print k "=" v
+    }
+  ' .env > "$tmp"
+  mv "$tmp" .env
+  chmod 600 .env
+}
+
+data_dir() {
+  local d
+  d="$(get_env_val MV_DATA_DIR)"
+  printf '%s' "${d:-./data}"
+}
+
+wait_api_healthy() {
+  local i
+  log "Waiting for API healthcheck..."
+  for i in $(seq 1 60); do
+    if dc exec -T api node -e "fetch('http://127.0.0.1:3001/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+      log "API is healthy."
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+do_backup() {
+  local label="${1:-manual}"
+  local ts bdir cur_ver
+  ts="$(date -u +%Y%m%dT%H%M%SZ)"
+  bdir="$(data_dir)/backups/${ts}-${label}"
+  mkdir -p "$bdir"
+
+  cur_ver="$(get_env_val MV_VERSION)"
+  printf '%s\n' "${cur_ver:-unknown}" > "$bdir/version.txt"
+  cp .env "$bdir/.env.bak"
+  chmod 600 "$bdir/.env.bak"
+
+  log "Backing up PostgreSQL database to $bdir/db.dump"
+  dc exec -T postgres pg_dump -U mv_owner -Fc magnivision > "$bdir/db.dump"
+  log "Backup saved: $bdir"
+}
+
+case "$CMD" in
+  status)
+    echo "Install Dir : $MV_INSTALL_DIR"
+    echo "Registry    : $(get_env_val MV_REGISTRY)"
+    echo "Version     : $(get_env_val MV_VERSION)"
+    echo "Profiles    : $(get_env_val COMPOSE_PROFILES)"
+    echo ""
+    dc ps
+    ;;
+
+  logs)
+    dc logs -f --tail=100 "$@"
+    ;;
+
+  machine-id)
+    dc exec -T api node dist/cli.js machine-id
+    ;;
+
+  backup)
+    do_backup "${1:-manual}"
+    ;;
+
+  update)
+    TARGET_VER="${1:-}"
+    [ -n "$TARGET_VER" ] || die "Usage: mvctl update <vX.Y.Z> [--yes]"
+    shift
+    AUTO_YES=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -y|--yes) AUTO_YES=1; shift ;;
+        *) die "Unknown flag: $1" ;;
+      esac
+    done
+
+    CUR_VER="$(get_env_val MV_VERSION)"
+    if [ "$CUR_VER" = "$TARGET_VER" ] && [ "$AUTO_YES" != "1" ]; then
+      read -r -p "Version is already $TARGET_VER. Re-pull and restart? [y/N]: " ans
+      [ "${ans,,}" = "y" ] || [ "${ans,,}" = "yes" ] || exit 0
+    fi
+
+    do_backup "pre-update-${CUR_VER:-unknown}-to-${TARGET_VER}"
+
+    log "Updating MV_VERSION: ${CUR_VER:-unset} -> $TARGET_VER"
+    set_env_val "MV_VERSION" "$TARGET_VER"
+
+    log "Pulling images for $TARGET_VER..."
+    dc pull
+    dc --profile models-sync pull models-init
+
+    log "Syncing generic models for $TARGET_VER..."
+    dc --profile models-sync run --rm models-init
+
+    log "Applying migrations and starting updated containers..."
+    dc up -d
+
+    if ! wait_api_healthy; then
+      die "API failed healthcheck after update. Run 'mvctl rollback' to revert."
+    fi
+    log "Update to $TARGET_VER complete."
+    ;;
+
+  rollback)
+    TARGET_VER=""
+    WITH_DB=""
+    AUTO_YES=0
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --with-db) WITH_DB="$2"; shift 2 ;;
+        -y|--yes) AUTO_YES=1; shift ;;
+        -*) die "Unknown flag: $1" ;;
+        *) TARGET_VER="$1"; shift ;;
+      esac
+    done
+
+    if [ -z "$TARGET_VER" ]; then
+      LATEST_BKP="$(ls -1dt "$(data_dir)/backups/"*-pre-update-* 2>/dev/null | head -n1 || true)"
+      [ -n "$LATEST_BKP" ] && [ -f "$LATEST_BKP/version.txt" ] || die "No pre-update backup found. Specify version explicitly: mvctl rollback <vX.Y.Z>"
+      TARGET_VER="$(tr -d '[:space:]' < "$LATEST_BKP/version.txt")"
+      log "Detected previous version $TARGET_VER from $LATEST_BKP"
+    fi
+
+    if [ -n "$WITH_DB" ]; then
+      [ -f "$WITH_DB/db.dump" ] || die "Database dump not found: $WITH_DB/db.dump"
+      if [ "$AUTO_YES" != "1" ]; then
+        read -r -p "Restore database from $WITH_DB/db.dump (destroys newer DB data)? [y/N]: " ans
+        [ "${ans,,}" = "y" ] || [ "${ans,,}" = "yes" ] || exit 0
+      fi
+      log "Stopping API before database restore..."
+      dc stop api || true
+      log "Restoring database from $WITH_DB/db.dump..."
+      dc exec -T postgres pg_restore --clean --if-exists --no-owner -U mv_owner -d magnivision < "$WITH_DB/db.dump"
+    fi
+
+    log "Rolling back MV_VERSION to $TARGET_VER"
+    set_env_val "MV_VERSION" "$TARGET_VER"
+    dc pull
+    dc --profile models-sync pull models-init
+    dc --profile models-sync run --rm models-init
+    dc up -d
+
+    if ! wait_api_healthy; then
+      die "API failed healthcheck after rollback."
+    fi
+    log "Rollback to $TARGET_VER complete."
+    ;;
+
+  restart)
+    dc restart "$@"
+    ;;
+
+  doctor)
+    echo "=== MagniVision Doctor ==="
+    echo "Install Dir : $MV_INSTALL_DIR"
+    echo "Version     : $(get_env_val MV_VERSION)"
+    echo "Registry    : $(get_env_val MV_REGISTRY)"
+    echo "Profiles    : $(get_env_val COMPOSE_PROFILES)"
+    echo ""
+    echo "--- Disk Usage ---"
+    df -h "$(data_dir)" || true
+    echo ""
+    if printf ',%s,' "$(get_env_val COMPOSE_PROFILES)" | grep -q ',engine,'; then
+      echo "--- GPU ---"
+      nvidia-smi --query-gpu=name,driver_version,memory.used,memory.total,temperature.gpu --format=csv,noheader || warn "nvidia-smi failed"
+      echo ""
+    fi
+    echo "--- Services ---"
+    dc ps
+    echo ""
+    echo "--- API Health ---"
+    if dc exec -T api node -e "fetch('http://127.0.0.1:3001/api/health').then(async r=>{console.log(r.status,await r.text());process.exit(r.ok?0:1)}).catch(e=>{console.error(e.message);process.exit(1)})"; then
+      echo "OK"
+    else
+      warn "API healthcheck failed"
+      exit 1
+    fi
+    ;;
+
+  *)
+    echo "Unknown command: $CMD" >&2
+    usage
+    exit 2
+    ;;
+esac

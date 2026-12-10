@@ -552,6 +552,31 @@ MANAGER and SUPERADMIN sockets are in `managers`: a USER never receives it.
 
 ## 14. Changelog
 
+### v0.11 (Phase P2C — Camera Grouping & Per-User RBAC, Inference Scheduling, Personal Event Bookmarks)
+
+- **Camera Grouping (1 camera in at most 1 group) & Per-User RBAC (Model B strict):**
+  - New: `GET /api/v1/camera-groups` (`USER`+; returns all groups for `MANAGER`+, `SUPERADMIN`, and `USER` with `allCamerasAccess=true`, or only assigned groups with `cameraIds` intersected with allowed cameras for scoped `USER`), `POST /api/v1/camera-groups`, `PATCH /api/v1/camera-groups/:id`, `DELETE /api/v1/camera-groups/:id`, `PUT /api/v1/camera-groups/:id/cameras` (auto-moves cameras from any previous group), and `PUT /api/v1/camera-groups/:id/users` (`MANAGER`+).
+  - New: `GET /api/v1/users/:id/camera-access` and `PUT /api/v1/users/:id/camera-access` (`MANAGER`+; manages `{ allCamerasAccess, cameraIds, groupIds }` and returns `effectiveCameraIds`).
+  - `UserDto` adds `allCamerasAccess: boolean` (default `true` for new and existing users; optional in `POST /api/v1/users`).
+  - `CameraViewDto` adds `groupId: string | null` (masked to `null` for scoped `USER` if the camera's group is not assigned to them).
+  - Centralized enforcement for scoped `USER` (`allCamerasAccess=false`):
+    - Single-camera endpoints (`GET /cameras/:id`, `/cameras/:id/status`, `/cameras/:id/frame`, `/cameras/:id/usecases/:useCase/config`, `/media/snapshots/*`, `/media/clips/:eventId`, `PUT/DELETE /events/:id/bookmark`, WS `subscribe camera:<id>`) return `404` (`NOT_FOUND`) when out of scope.
+    - Caddy `forward_auth` (`GET /api/v1/auth/check`) checks `X-Forwarded-Uri` (main & `_sub` WHEP streams) and returns **`403`** when authenticated but out of scope (never `401`).
+    - List, report, and CSV endpoints silently intersect `?cameraIds=` with allowed cameras; `POST /api/v1/exports/jobs` rejects out-of-scope `cameraIds` with `400`, freezes omitted `cameraIds` to allowed cameras, and returns `403` when the user has 0 allowed cameras.
+    - WebSocket `/ws`: `status.snapshot`, `event.created`, and `data.changed` are filtered per socket; revoking access immediately evicts the user's sockets from disallowed `camera:<id>` rooms.
+  - New error code: `CAMERA_GROUP_NAME_TAKEN` (409).
+- **API Tokens for `MANAGER`+:**
+  - `/api/v1/api-tokens` (`GET`, `POST`, `DELETE`) is now accessible to `MANAGER`+ (with privilege guard: `MANAGER` can manage `USER`/`MANAGER` tokens only and gets `403` on `SUPERADMIN` tokens). API tokens retain site-wide camera access.
+- **Model Inference Scheduling (`CameraUseCase.schedule`):**
+  - `CameraUseCaseViewDto` adds `schedule: { enabled, days, windows } | null` (`null` = 24/7; ISO weekdays `1..7`; 1–4 `HH:MM` windows in `SiteSettings.timeZone`, `end < start` = overnight).
+  - Editable by `MANAGER`+ via `PATCH /api/v1/cameras/:id/usecases/:useCase` (pass `schedule: null` to reset to 24/7) and optional on attach/create.
+  - Engine reports `state: "scheduled_off"` (at slot level and camera level when all slots are off) while keeping `cam:{id}:status` alive (`online: true`, no false `camera_offline` intervals) and MediaMTX live WebRTC + recording running. Show a neutral **"Scheduled Off"** badge (distinct from Offline/Error).
+  - `IntervalCloseMessage.endReason` adds `"scheduled_off"`.
+- **Personal Event Bookmarks (per human user, separate from global `Evidence`):**
+  - New: `PUT /api/v1/events/:id/bookmark` (`{ note?: string | null }`, idempotent upsert), `DELETE /api/v1/events/:id/bookmark` (`204`), and `GET /api/v1/bookmarks` (cursor-paginated `{ rows: [{ event, note, bookmarkedAt }], nextCursor }`). All obey `CameraAccessService`; API tokens get `403`.
+  - `GET /api/v1/events` adds optional query param `?bookmarked=true` and response fields `bookmarked: boolean` & `bookmarkNote: string | null` on `EventRowDto`.
+- New migration `20261210000000_p2c_rbac_schedule_bookmarks` (`User.allCamerasAccess`, `Camera.groupId`, `CameraUseCase.schedule`, `CameraGroup`, `UserCameraAccess`, `UserCameraGroupAccess`, `EventBookmark`).
+
 ### v0.10 (Phase P2A — Hybrid Offline License)
 
 - New: `GET /api/v1/license` (any logged-in role) and `PUT /api/v1/license` (`MANAGER` or `SUPERADMIN`, body `{ license: "mv1.<b64url(payload)>.<b64url(sig)>" }`):

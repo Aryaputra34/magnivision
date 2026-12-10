@@ -773,6 +773,15 @@
               "default": 100,
               "type": "number"
             }
+          },
+          {
+            "name": "bookmarked",
+            "required": false,
+            "in": "query",
+            "description": "When true, returns only events bookmarked by the currently logged-in user",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -901,6 +910,15 @@
               "maximum": 500,
               "default": 100,
               "type": "number"
+            }
+          },
+          {
+            "name": "bookmarked",
+            "required": false,
+            "in": "query",
+            "description": "When true, returns only events bookmarked by the currently logged-in user",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
@@ -1695,6 +1713,7 @@
           "STALE_VERSION",
           "USERNAME_TAKEN",
           "CAMERA_ID_TAKEN",
+          "CAMERA_GROUP_NAME_TAKEN",
           "WRONG_PASSWORD",
           "LAST_SUPERADMIN",
           "CAMERA_HAS_DATA",
@@ -1857,6 +1876,15 @@
               }
             ]
           },
+          "bookmarked": {
+            "type": "boolean",
+            "description": "True when the currently logged-in user bookmarked this event"
+          },
+          "bookmarkNote": {
+            "type": "string",
+            "nullable": true,
+            "description": "The currently logged-in user's personal bookmark note; null when not bookmarked or note is empty"
+          },
           "id": {
             "type": "string"
           },
@@ -1877,14 +1905,89 @@
           "snapshotUrl",
           "clipUrl",
           "evidence",
+          "bookmarked",
+          "bookmarkNote",
           "id",
           "useCase",
           "type"
         ]
       },
+      "ScheduleWindowDto": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "example": "08:00",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          },
+          "end": {
+            "type": "string",
+            "example": "22:00",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ]
+      },
+      "InferenceScheduleDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "days": {
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 7,
+            "example": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "description": "ISO weekdays: 1 (Monday) through 7 (Sunday)",
+            "type": "array",
+            "items": {
+              "type": "number",
+              "maximum": 7,
+              "minimum": 1
+            }
+          },
+          "windows": {
+            "minItems": 1,
+            "maxItems": 4,
+            "description": "1–4 active HH:MM time windows in SiteSettings.timeZone (end < start = overnight window)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleWindowDto"
+            }
+          }
+        },
+        "required": [
+          "enabled",
+          "days",
+          "windows"
+        ]
+      },
       "CameraUseCaseViewDto": {
         "type": "object",
         "properties": {
+          "schedule": {
+            "nullable": true,
+            "description": "Active hours schedule in SiteSettings.timeZone; null = 24/7",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InferenceScheduleDto"
+              }
+            ]
+          },
           "id": {
             "type": "string"
           },
@@ -1910,6 +2013,7 @@
           }
         },
         "required": [
+          "schedule",
           "id",
           "useCase",
           "enabled",
@@ -1993,6 +2097,10 @@
       "CameraViewDto": {
         "type": "object",
         "properties": {
+          "groupId": {
+            "type": "string",
+            "nullable": true
+          },
           "useCases": {
             "description": "Attached use cases, sorted by useCase id",
             "type": "array",
@@ -2075,6 +2183,7 @@
           }
         },
         "required": [
+          "groupId",
           "useCases",
           "liveUrls",
           "id",

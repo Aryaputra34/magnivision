@@ -196,7 +196,8 @@
           "enum": [
             "ended",
             "engine_stop",
-            "config_change"
+            "config_change",
+            "scheduled_off"
           ]
         },
         "data": {

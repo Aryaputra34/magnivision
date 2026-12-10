@@ -6,6 +6,8 @@
 from dataclasses import dataclass
 from typing import Any
 
+from core.schedule import InferenceSchedule, parse_schedule
+
 
 class ApiError(Exception):
     """The API could not give an answer (network, 4xx/5xx, bad body)."""
@@ -29,6 +31,7 @@ class UseCaseConfig:
     settings: dict  # API-filled (every default present); parsed strictly by the worker
     model_path: str  # relative to the models directory
     imgsz: int | tuple[int, int]  # a JSON list becomes a tuple, so configs compare by value and pool keys hash
+    schedule: InferenceSchedule | None = None
 
     @classmethod
     def from_api(cls, entry: Any, *, index: int | None = None) -> "UseCaseConfig":
@@ -43,6 +46,7 @@ class UseCaseConfig:
         settings = entry.get("settings")
         if not isinstance(settings, dict):
             raise ValueError(f"'{prefix}settings' must be an object")
+        schedule = parse_schedule(entry.get("schedule"), where=f"{prefix}schedule")
         return cls(
             use_case=_text(entry, "useCase", where=f"{prefix}useCase"),
             version=_positive_int(entry.get("version"), f"{prefix}version"),
@@ -51,6 +55,7 @@ class UseCaseConfig:
             settings=settings,
             model_path=_text(model, "path", where=f"{prefix}model.path"),
             imgsz=_imgsz(model.get("imgsz"), where=f"{prefix}model.imgsz"),
+            schedule=schedule,
         )
 
 
@@ -62,6 +67,7 @@ class CameraConfig:
     stream_fps: int
     nx_camera_id: str | None
     use_cases: tuple[UseCaseConfig, ...]
+    time_zone: str = "Asia/Jakarta"
 
     @property
     def effective_stream_fps(self) -> int:
@@ -71,7 +77,7 @@ class CameraConfig:
         return max(self.stream_fps, *(uc.target_fps for uc in self.use_cases))
 
     @classmethod
-    def from_api(cls, entry: Any) -> "CameraConfig":
+    def from_api(cls, entry: Any, *, time_zone: str = "Asia/Jakarta") -> "CameraConfig":
         """An EngineCamera (Spec 3.3B). ValueError, naming the field but never its value, when malformed."""
         if not isinstance(entry, dict):
             raise ValueError("a camera entry must be an object")
@@ -96,6 +102,7 @@ class CameraConfig:
             stream_fps=_positive_int(entry.get("streamFps"), "streamFps"),
             nx_camera_id=nx_camera_id,
             use_cases=tuple(parsed),
+            time_zone=time_zone,
         )
 
 

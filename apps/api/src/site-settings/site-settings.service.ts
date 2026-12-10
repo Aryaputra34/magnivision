@@ -5,8 +5,11 @@ import {
   OnModuleInit,
   Optional,
 } from '@nestjs/common';
+import type Redis from 'ioredis';
+import { CFG_CHANGED_CHANNEL } from '../cameras/config-notifier';
 import { ENV, type Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
+import { REDIS } from '../redis/redis.module';
 
 export type SiteBranding = {
   siteName: string;
@@ -64,6 +67,7 @@ export class SiteSettingsService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() @Inject(ENV) env?: Env,
+    @Optional() @Inject(REDIS) private readonly redis?: Redis,
   ) {
     this.defaults = {
       ...DEFAULTS,
@@ -120,6 +124,18 @@ export class SiteSettingsService implements OnModuleInit {
       select: FIELDS,
     });
     this.copy = after;
+    if (before.timeZone !== after.timeZone && this.redis) {
+      await this.redis
+        .publish(
+          CFG_CHANGED_CHANNEL,
+          JSON.stringify({ cameraId: '*', version: null }),
+        )
+        .catch((err: unknown) =>
+          this.log.warn(
+            `cfg:changed for timeZone update not published: ${(err as Error).message}`,
+          ),
+        );
+    }
     return { before, after };
   }
 }

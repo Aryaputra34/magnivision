@@ -5,10 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { apiError, needsSuperadmin } from '../common/errors';
 import { ENV, type Env } from '../config/env';
 import { ContractsService } from '../contracts/contracts.service';
-import type { Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import type { SourceType } from '../generated/prisma/enums';
 import { PathSync } from '../mediamtx/path-sync.service';
 import { LicenseService } from '../license/license.service';
@@ -22,6 +23,7 @@ import {
 import { ConfigNotifier } from './config-notifier';
 import type { CreateCameraDto } from './dto/create-camera.dto';
 import type { UpdateCameraDto } from './dto/update-camera.dto';
+import { normalizeSchedule } from './schedule';
 import { UrlCipher } from './url-cipher';
 
 const RTSP_URL = /^rtsps?:\/\//;
@@ -62,6 +64,7 @@ export class CamerasService {
     private readonly models: ModelsService,
     private readonly pathSync: PathSync,
     private readonly license: LicenseService,
+    private readonly cameraAccess: CameraAccessService,
     readonly cipher: UrlCipher,
     @Inject(ENV) private readonly env: Env,
   ) {}
@@ -72,21 +75,30 @@ export class CamerasService {
   }
 
   async list(actor: Actor): Promise<CameraView[]> {
+    const scope = await this.cameraAccess.scopeFor(actor);
+    if (!scope.all && scope.cameraIds.size === 0) return [];
     const cameras = await this.prisma.camera.findMany({
+      where: scope.all ? undefined : { id: { in: [...scope.cameraIds] } },
       include: INCLUDE_USE_CASES,
       orderBy: { id: 'asc' },
     });
+    const visibleGroupIds = scope.all ? undefined : scope.groupIds;
     return cameras.map((c) =>
-      toCameraView(c, actor.role, this.cipher, this.live),
+      toCameraView(c, actor.role, this.cipher, this.live, visibleGroupIds),
     );
   }
 
   async get(actor: Actor, id: string): Promise<CameraView> {
+    const scope = await this.cameraAccess.scopeFor(actor);
+    if (!scope.all && !scope.cameraIds.has(id)) {
+      throw new NotFoundException('Camera not found');
+    }
     return toCameraView(
       await this.find(id),
       actor.role,
       this.cipher,
       this.live,
+      scope.all ? undefined : scope.groupIds,
     );
   }
 
@@ -142,11 +154,19 @@ export class CamerasService {
       );
       const enabled = item.enabled ?? true;
       if (enabled) enabledUseCases.push(item.useCase);
+      const schedule = normalizeSchedule(
+        item.schedule,
+        `/useCases/${preparedUseCases.length}/schedule`,
+      );
 
       preparedUseCases.push({
         useCase: item.useCase,
         enabled,
         targetFps: item.targetFps ?? contract.defaultFps ?? 5,
+        schedule:
+          schedule === undefined || schedule === null
+            ? Prisma.DbNull
+            : schedule,
         activeVersion: 1,
         versions: {
           create: {

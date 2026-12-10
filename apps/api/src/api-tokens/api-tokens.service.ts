@@ -1,8 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Actor } from '../auth/actor';
 import { sha256hex } from '../auth/hash';
-import type { Role } from '../generated/prisma/enums';
+import { Role } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ApiTokenDto, CreatedApiTokenDto } from './dto/api-token.dto';
 
@@ -18,10 +23,15 @@ export class ApiTokensService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(
-    creatorId: string,
+    actor: Actor,
     name: string,
     role: Role,
   ): Promise<CreatedApiTokenDto> {
+    if (role === Role.SUPERADMIN && actor.role !== Role.SUPERADMIN) {
+      throw new ForbiddenException(
+        'Only a superadmin can create a superadmin API token',
+      );
+    }
     const raw = TOKEN_PREFIX + randomBytes(32).toString('base64url');
     const row = await this.prisma.apiToken.create({
       data: {
@@ -29,7 +39,7 @@ export class ApiTokensService {
         role,
         prefix: raw.slice(TOKEN_PREFIX.length, TOKEN_PREFIX.length + 8),
         tokenHash: sha256hex(raw),
-        createdById: creatorId,
+        createdById: actor.id,
       },
     });
     return {
@@ -42,8 +52,12 @@ export class ApiTokensService {
     };
   }
 
-  async list(): Promise<ApiTokenDto[]> {
+  async list(actor: Actor): Promise<ApiTokenDto[]> {
     const rows = await this.prisma.apiToken.findMany({
+      where:
+        actor.role === Role.SUPERADMIN
+          ? undefined
+          : { role: { in: [Role.USER, Role.MANAGER] } },
       orderBy: { createdAt: 'desc' },
       include: { createdBy: { select: { username: true } } },
     });
@@ -59,12 +73,18 @@ export class ApiTokensService {
     }));
   }
 
-  /** Sets `revokedAt` once; revoking again changes nothing. 404 for an unknown id. */
+  /** Sets `revokedAt` once; revoking again changes nothing. 404 for an unknown id, 403 for MANAGER -> SUPERADMIN token. */
   async revoke(
+    actor: Actor,
     id: string,
   ): Promise<{ id: string; name: string; prefix: string }> {
     const row = await this.prisma.apiToken.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('API token not found');
+    if (row.role === Role.SUPERADMIN && actor.role !== Role.SUPERADMIN) {
+      throw new ForbiddenException(
+        'Only a superadmin can revoke a superadmin API token',
+      );
+    }
     if (!row.revokedAt) {
       await this.prisma.apiToken.updateMany({
         where: { id, revokedAt: null },

@@ -1,5 +1,7 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import type { Actor } from '../auth/actor';
+import { CurrentActor } from '../auth/decorators';
 import { IntervalListQueryDto, IntervalPageDto } from './dto/list.dto';
 import { ListsService } from './lists.service';
 import type { IntervalRow, Page } from './rows';
@@ -12,7 +14,10 @@ export class IntervalsController {
 
   @Get()
   @ApiOkResponse({ type: IntervalPageDto })
-  list(@Query() q: IntervalListQueryDto): Promise<Page<IntervalRow>> {
-    return this.lists.intervals(q);
+  list(
+    @CurrentActor() actor: Actor,
+    @Query() q: IntervalListQueryDto,
+  ): Promise<Page<IntervalRow>> {
+    return this.lists.intervals(q, actor);
   }
 }

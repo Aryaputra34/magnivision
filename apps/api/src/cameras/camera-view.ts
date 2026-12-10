@@ -1,6 +1,7 @@
 import type { Camera, CameraUseCase } from '../generated/prisma/client';
 import type { Role } from '../generated/prisma/enums';
 import { mediamtxPaths } from '../mediamtx/paths';
+import type { InferenceSchedule } from './schedule';
 import type { UrlCipher } from './url-cipher';
 
 export type LiveUrls = { main: string; sub: string | null };
@@ -10,6 +11,7 @@ export type CameraUseCaseView = {
   useCase: string;
   enabled: boolean;
   targetFps: number;
+  schedule: InferenceSchedule | null;
   activeVersion: number;
   createdAt: Date;
   updatedAt: Date;
@@ -21,6 +23,7 @@ export type UserCameraView = {
   id: string;
   name: string;
   area: string | null;
+  groupId: string | null;
   enabled: boolean;
   useCases: CameraUseCaseView[];
   /** WHEP endpoints behind Caddy; null for FILE or disabled cameras and without MediaMTX. */
@@ -61,6 +64,7 @@ export function toCameraUseCaseView(uc: CameraUseCase): CameraUseCaseView {
     useCase: uc.useCase,
     enabled: uc.enabled,
     targetFps: uc.targetFps,
+    schedule: (uc.schedule as InferenceSchedule | null) ?? null,
     activeVersion: uc.activeVersion,
     createdAt: uc.createdAt,
     updatedAt: uc.updatedAt,
@@ -76,6 +80,7 @@ export function toCameraView(
   role: Role,
   cipher: UrlCipher,
   live: boolean,
+  visibleGroupIds?: ReadonlySet<string>,
 ): CameraView {
   const paths = mediamtxPaths(camera);
   const useCases = [...camera.useCases]
@@ -83,10 +88,15 @@ export function toCameraView(
       a.useCase < b.useCase ? -1 : a.useCase > b.useCase ? 1 : 0,
     )
     .map(toCameraUseCaseView);
+  const groupId =
+    camera.groupId && (!visibleGroupIds || visibleGroupIds.has(camera.groupId))
+      ? camera.groupId
+      : null;
   const user: UserCameraView = {
     id: camera.id,
     name: camera.name,
     area: camera.area,
+    groupId,
     enabled: camera.enabled,
     useCases,
     liveUrls:

@@ -55,6 +55,7 @@ class EndReason(Enum):
     ended = 'ended'
     engine_stop = 'engine_stop'
     config_change = 'config_change'
+    scheduled_off = 'scheduled_off'
 
 
 class IntervalCloseMessage(BaseModel):

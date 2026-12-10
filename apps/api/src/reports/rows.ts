@@ -15,6 +15,8 @@ export type EventRow = {
   snapshotUrl: string | null;
   clipUrl: string | null;
   evidence: { status: EvidenceStatus; reason: EvidenceReason } | null;
+  bookmarked: boolean;
+  bookmarkNote: string | null;
 };
 
 export type IntervalRow = {
@@ -60,7 +62,10 @@ export const EVENT_INCLUDE = {
 export const INTERVAL_CAMERA = { camera: { select: { name: true } } } as const;
 
 /** The API's view of an Event: URLs for the media endpoints instead of file paths. */
-export function eventRow(e: EventWithCamera): EventRow {
+export function eventRow(
+  e: EventWithCamera,
+  bookmark?: { bookmarked: boolean; bookmarkNote: string | null },
+): EventRow {
   return {
     id: e.id,
     time: e.time.toISOString(),
@@ -86,6 +91,8 @@ export function eventRow(e: EventWithCamera): EventRow {
         ? `/media/clips/${encodeURIComponent(e.id)}`
         : null,
     evidence: e.evidence,
+    bookmarked: bookmark?.bookmarked ?? false,
+    bookmarkNote: bookmark?.bookmarkNote ?? null,
   };
 }
 

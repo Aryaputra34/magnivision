@@ -1,6 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+} from 'class-validator';
 import { EvidenceReason, EvidenceStatus } from '../../generated/prisma/enums';
 import { RangeQueryDto } from '../report-query';
 
@@ -55,6 +62,18 @@ export class EventListQueryDto extends EventFilterDto {
   @Min(1)
   @Max(MAX_LIMIT)
   limit?: number;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'When true, returns only events bookmarked by the currently logged-in user',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  bookmarked?: boolean;
 }
 
 /** The filters of the interval list (the range applies to `start`), shared with the CSV export. */
@@ -84,6 +103,18 @@ export class IntervalListQueryDto extends IntervalFilterDto {
   @Min(1)
   @Max(MAX_LIMIT)
   limit?: number;
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description:
+      'When true, returns only events bookmarked by the currently logged-in user',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  bookmarked?: boolean;
 }
 
 export class EventEvidenceDto {
@@ -144,6 +175,19 @@ export class EventRowDto {
       'The kept-clip row of this event; null when the clip is not (to be) kept',
   })
   evidence!: EventEvidenceDto | null;
+
+  @ApiProperty({
+    description: 'True when the currently logged-in user bookmarked this event',
+  })
+  bookmarked!: boolean;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      "The currently logged-in user's personal bookmark note; null when not bookmarked or note is empty",
+  })
+  bookmarkNote!: string | null;
 }
 
 export class IntervalRowDto {

@@ -17,6 +17,7 @@ import type { Request } from 'express';
 import { setAudit } from '../audit/audit-context';
 import type { Actor } from '../auth/actor';
 import { CurrentActor, MinRole } from '../auth/decorators';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { ApiErrorBody } from '../common/errors';
 import { ConfigVersionsService } from './config-versions.service';
 import {
@@ -29,12 +30,20 @@ import { RollbackConfigDto, SaveConfigDto } from './dto/save-config.dto';
 
 @Controller('cameras/:id/usecases/:useCase/config')
 export class CameraConfigController {
-  constructor(private readonly versions: ConfigVersionsService) {}
+  constructor(
+    private readonly versions: ConfigVersionsService,
+    private readonly cameraAccess: CameraAccessService,
+  ) {}
 
   /** Any role. */
   @Get()
   @ApiOkResponse({ type: ConfigVersionDto })
-  active(@Param('id') id: string, @Param('useCase') useCase: string) {
+  async active(
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+    @Param('useCase') useCase: string,
+  ) {
+    await this.cameraAccess.assertCanAccess(actor, id);
     return this.versions.active(id, useCase);
   }
 

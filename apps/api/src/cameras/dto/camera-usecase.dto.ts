@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsInt,
@@ -7,8 +8,11 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { Optional } from './camera-fields.dto';
+import { InferenceScheduleDto } from './schedule.dto';
 
 /** One use case attached to a camera, as returned in camera views and use-case endpoints. */
 export class CameraUseCaseViewDto {
@@ -16,6 +20,12 @@ export class CameraUseCaseViewDto {
   useCase!: string;
   enabled!: boolean;
   targetFps!: number;
+  @ApiProperty({
+    type: InferenceScheduleDto,
+    nullable: true,
+    description: 'Active hours schedule in SiteSettings.timeZone; null = 24/7',
+  })
+  schedule!: InferenceScheduleDto | null;
   activeVersion!: number;
   createdAt!: Date;
   updatedAt!: Date;
@@ -54,9 +64,19 @@ export class AttachCameraUseCaseDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @ApiPropertyOptional({
+    type: InferenceScheduleDto,
+    nullable: true,
+    description: 'Optional active hours schedule; omit or null for 24/7',
+  })
+  @ValidateIf((_, v) => v !== undefined && v !== null)
+  @ValidateNested()
+  @Type(() => InferenceScheduleDto)
+  schedule?: InferenceScheduleDto | null;
 }
 
-/** Toggle a camera use case ON/OFF (MANAGER+) or change its targetFps (SUPERADMIN). */
+/** Toggle a camera use case ON/OFF or update its schedule (MANAGER+), or change its targetFps (SUPERADMIN). */
 export class UpdateCameraUseCaseDto {
   @ApiPropertyOptional()
   @Optional()
@@ -73,4 +93,15 @@ export class UpdateCameraUseCaseDto {
   @Min(1)
   @Max(30)
   targetFps?: number;
+
+  @ApiPropertyOptional({
+    type: InferenceScheduleDto,
+    nullable: true,
+    description:
+      'Active hours schedule in SiteSettings.timeZone. Pass null to reset to 24/7. Editable by MANAGER+.',
+  })
+  @ValidateIf((_, v) => v !== undefined && v !== null)
+  @ValidateNested()
+  @Type(() => InferenceScheduleDto)
+  schedule?: InferenceScheduleDto | null;
 }

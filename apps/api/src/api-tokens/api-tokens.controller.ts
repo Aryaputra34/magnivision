@@ -19,7 +19,7 @@ import { ApiTokensService } from './api-tokens.service';
 import { ApiTokenDto, CreatedApiTokenDto } from './dto/api-token.dto';
 import { CreateApiTokenDto } from './dto/create-api-token.dto';
 
-@MinRole('SUPERADMIN')
+@MinRole('MANAGER')
 @Controller('api-tokens')
 export class ApiTokensController {
   constructor(private readonly tokens: ApiTokensService) {}
@@ -35,7 +35,7 @@ export class ApiTokensController {
     if (actor.type !== 'user') {
       throw new ForbiddenException('API tokens cannot create API tokens');
     }
-    const created = await this.tokens.create(actor.id, dto.name, dto.role);
+    const created = await this.tokens.create(actor, dto.name, dto.role);
     setAudit(req, {
       action: 'api_token.create',
       entity: 'api_token',
@@ -52,17 +52,18 @@ export class ApiTokensController {
 
   @Get()
   @ApiOkResponse({ type: [ApiTokenDto] })
-  list(): Promise<ApiTokenDto[]> {
-    return this.tokens.list();
+  list(@CurrentActor() actor: Actor): Promise<ApiTokenDto[]> {
+    return this.tokens.list(actor);
   }
 
   @Delete(':id')
   @HttpCode(204)
   async revoke(
+    @CurrentActor() actor: Actor,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Req() req: Request,
   ): Promise<void> {
-    const before = await this.tokens.revoke(id);
+    const before = await this.tokens.revoke(actor, id);
     setAudit(req, {
       action: 'api_token.revoke',
       entity: 'api_token',

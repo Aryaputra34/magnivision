@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { ContractsService } from '../contracts/contracts.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -77,46 +79,75 @@ export class ExportsService {
     private readonly intervalStats: IntervalStatsService,
     private readonly metricSeries: MetricSeriesService,
     private readonly settings: SiteSettingsService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
-  events(q: EventFilterDto): CsvExport {
-    const where = this.lists.eventWhere(q);
+  async events(q: EventFilterDto, actor?: Actor): Promise<CsvExport> {
     const range = parseRange(q);
     const types = splitList(q.types, '/types');
     const registry = this.contracts.registry;
     const fields = dataFields(registry, range.useCase, types);
+    const intersected = actor
+      ? await this.cameraAccess.intersectCameraIds(actor, range.cameraIds)
+      : { all: true as const, cameraIds: range.cameraIds };
+    const where = this.lists.eventWhere(
+      q,
+      intersected.all ? undefined : intersected.cameraIds,
+    );
     return {
       kind: 'events',
       filename: this.filename('events', range),
       header: eventColumns(registry, range.useCase, types),
       filters: filtersOf(q),
-      batches: this.eventBatches(where, fields),
+      batches:
+        !intersected.all && intersected.empty
+          ? emptyBatches()
+          : this.eventBatches(where, fields),
     };
   }
 
-  intervals(q: IntervalFilterDto): CsvExport {
-    const where = this.lists.intervalWhere(q);
+  async intervals(q: IntervalFilterDto, actor?: Actor): Promise<CsvExport> {
+    const range = parseRange(q);
+    const intersected = actor
+      ? await this.cameraAccess.intersectCameraIds(actor, range.cameraIds)
+      : { all: true as const, cameraIds: range.cameraIds };
+    const where = this.lists.intervalWhere(
+      q,
+      intersected.all ? undefined : intersected.cameraIds,
+    );
     return {
       kind: 'intervals',
-      filename: this.filename('intervals', parseRange(q)),
+      filename: this.filename('intervals', range),
       header: INTERVAL_COLUMNS,
       filters: filtersOf(q),
-      batches: this.intervalBatches(where),
+      batches:
+        !intersected.all && intersected.empty
+          ? emptyBatches()
+          : this.intervalBatches(where),
     };
   }
 
-  metrics(q: RangeQueryDto): CsvExport {
+  async metrics(q: RangeQueryDto, actor?: Actor): Promise<CsvExport> {
     const range = parseRange(q);
+    const intersected = actor
+      ? await this.cameraAccess.intersectCameraIds(actor, range.cameraIds)
+      : { all: true as const, cameraIds: range.cameraIds };
+    if (!intersected.all) {
+      range.cameraIds = intersected.cameraIds;
+    }
     return {
       kind: 'metrics',
       filename: this.filename('metrics', range),
       header: METRIC_COLUMNS,
       filters: filtersOf(q),
-      batches: this.metricBatches(range),
+      batches:
+        !intersected.all && intersected.empty
+          ? emptyBatches()
+          : this.metricBatches(range),
     };
   }
 
-  summary(q: SummaryQueryDto): CsvExport {
+  summary(q: SummaryQueryDto, actor?: Actor): CsvExport {
     const range = parseRange(q);
     assertRange(range, q.bucket);
     const header = summaryColumns(this.contracts.registry, range.useCase);
@@ -125,7 +156,7 @@ export class ExportsService {
       filename: this.filename('summary', range),
       header,
       filters: filtersOf(q),
-      batches: this.summaryBatches(q),
+      batches: this.summaryBatches(q, actor),
     };
   }
 
@@ -277,8 +308,9 @@ export class ExportsService {
 
   private async *summaryBatches(
     q: SummaryQueryDto,
+    actor?: Actor,
   ): AsyncGenerator<unknown[][]> {
-    const { rows } = await this.summaryTable(q);
+    const { rows } = await this.summaryTable(q, actor);
     for (let i = 0; i < rows.length; i += BATCH) yield rows.slice(i, i + BATCH);
   }
 
@@ -289,6 +321,7 @@ export class ExportsService {
    */
   async summaryTable(
     q: SummaryQueryDto,
+    actor?: Actor,
   ): Promise<{ header: string[]; rows: unknown[][] }> {
     const range = parseRange(q);
     assertRange(range, q.bucket);
@@ -326,10 +359,13 @@ export class ExportsService {
       row[index] = round3(value);
     };
 
-    const events = await this.eventStats.stats({
-      ...base,
-      groupBy: 'camera,type',
-    });
+    const events = await this.eventStats.stats(
+      {
+        ...base,
+        groupBy: 'camera,type',
+      },
+      actor,
+    );
     for (const r of events.rows) {
       put(
         r.bucketStart,
@@ -341,22 +377,28 @@ export class ExportsService {
     for (const name of header) {
       const kind = /^intervals\.(.+)\.total_sec$/.exec(name)?.[1];
       if (kind) {
-        const stats = await this.intervalStats.stats({
-          ...base,
-          kind,
-          groupBy: 'camera',
-        });
+        const stats = await this.intervalStats.stats(
+          {
+            ...base,
+            kind,
+            groupBy: 'camera',
+          },
+          actor,
+        );
         for (const r of stats.rows) {
           put(r.bucketStart, r.cameraId, name, r.totalSec);
         }
       }
       const metric = /^metrics\.(.+)\.(avg|max)$/.exec(name);
       if (metric) {
-        const series = await this.metricSeries.series({
-          ...base,
-          name: metric[1],
-          agg: metric[2] as 'avg' | 'max',
-        });
+        const series = await this.metricSeries.series(
+          {
+            ...base,
+            name: metric[1],
+            agg: metric[2] as 'avg' | 'max',
+          },
+          actor,
+        );
         for (const r of series.rows) {
           put(r.bucketStart, r.cameraId, name, r.value);
         }
@@ -400,4 +442,8 @@ function filtersOf(q: object): Record<string, string> {
       string,
     ][],
   );
+}
+
+async function* emptyBatches(): AsyncGenerator<unknown[][]> {
+  // yields no rows (header-only CSV)
 }

@@ -30,6 +30,8 @@ export class CameraViewDto {
   id!: string;
   name!: string;
   area!: string | null;
+  @ApiProperty({ type: String, nullable: true })
+  groupId!: string | null;
   enabled!: boolean;
   @ApiProperty({
     type: [CameraUseCaseViewDto],

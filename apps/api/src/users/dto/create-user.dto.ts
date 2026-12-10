@@ -1,6 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsEnum,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -29,4 +31,13 @@ export class CreateUserDto {
   @ApiProperty({ enum: Role, enumName: 'Role' })
   @IsEnum(Role)
   role!: Role;
+
+  @ApiPropertyOptional({
+    default: true,
+    description:
+      'For USER role: when true (default), user can view all cameras; when false, scoped by camera-access assignments',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allCamerasAccess?: boolean;
 }

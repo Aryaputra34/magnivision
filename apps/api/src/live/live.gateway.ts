@@ -13,6 +13,10 @@ import type { Subscription } from 'rxjs';
 import { type AccessEnded, AccessEvents } from '../auth/access-events';
 import { ActorResolver } from '../auth/actor-resolver';
 import { SessionService } from '../auth/session.service';
+import {
+  type CameraAccessChange,
+  CameraAccessService,
+} from '../camera-access/camera-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ContractsService } from '../contracts/contracts.service';
 import { authorizeHandshake, type SocketUser } from './handshake';
@@ -41,6 +45,7 @@ export class LiveGateway
 
   private readonly log = new Logger(LiveGateway.name);
   private ended?: Subscription;
+  private cameraAccessSub?: Subscription;
   private timer?: NodeJS.Timeout;
   private recheckWarnedAt = 0;
   private rechecking = false;
@@ -51,6 +56,7 @@ export class LiveGateway
     private readonly access: AccessEvents,
     private readonly contracts: ContractsService,
     private readonly prisma: PrismaService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   afterInit(server: Server): void {
@@ -76,6 +82,11 @@ export class LiveGateway
         this.log.warn(`ending sockets failed: ${errorText(err)}`),
       );
     });
+    this.cameraAccessSub = this.cameraAccess.changed$.subscribe((change) => {
+      this.evictRevokedCameraRooms(change).catch((err: unknown) =>
+        this.log.warn(`evicting camera rooms failed: ${errorText(err)}`),
+      );
+    });
     this.timer = setInterval(() => {
       this.recheck().catch((err: unknown) =>
         this.log.warn(`session recheck failed: ${errorText(err)}`),
@@ -94,6 +105,7 @@ export class LiveGateway
 
   onModuleDestroy(): void {
     this.ended?.unsubscribe();
+    this.cameraAccessSub?.unsubscribe();
     if (this.timer) clearInterval(this.timer);
   }
 
@@ -107,6 +119,14 @@ export class LiveGateway
     const cameraRooms = rooms.filter((r) => r.startsWith('camera:'));
     if (cameraRooms.length > 0) {
       const ids = cameraRooms.map((r) => r.slice('camera:'.length));
+      const user = socket.data as SocketUser;
+      const scope = await this.cameraAccess.scopeForUserId(
+        user.userId,
+        user.role,
+      );
+      if (!scope.all && ids.some((id) => !scope.cameraIds.has(id))) {
+        return { ok: false, code: 'NOT_FOUND' };
+      }
       const found = await this.prisma.camera.findMany({
         where: { id: { in: ids } },
         select: { id: true },
@@ -133,14 +153,118 @@ export class LiveGateway
     return { ok: true };
   }
 
-  /** To everyone connected. */
+  /**
+   * Emits to the `alerts` room, enforcing per-socket camera RBAC for `event.created` and `data.changed`.
+   */
   toAlerts(name: string, payload: unknown): void {
+    if (!this.server) return;
+    if (
+      name === 'event.created' &&
+      payload !== null &&
+      typeof payload === 'object' &&
+      'cameraId' in payload
+    ) {
+      const cameraId =
+        (payload as { cameraId: string | null }).cameraId ?? null;
+      this.toAlertsForCamera(cameraId, name, payload).catch((err: unknown) =>
+        this.log.warn(`event.created push failed: ${errorText(err)}`),
+      );
+      return;
+    }
+    if (
+      name === 'data.changed' &&
+      payload !== null &&
+      typeof payload === 'object' &&
+      'cameraIds' in payload
+    ) {
+      this.toAlertsDataChanged(
+        payload as {
+          cameraIds: string[];
+          useCases: string[];
+          shapes: string[];
+        },
+      ).catch((err: unknown) =>
+        this.log.warn(`data.changed push failed: ${errorText(err)}`),
+      );
+      return;
+    }
     this.server.to('alerts').emit(name, payload);
+  }
+
+  /** To `alerts` sockets permitted to see `cameraId` (null cameraId = unrestricted actors only). */
+  async toAlertsForCamera(
+    cameraId: string | null,
+    name: string,
+    payload: unknown,
+  ): Promise<void> {
+    if (!this.server) return;
+    const sockets = await this.server.in('alerts').fetchSockets();
+    for (const socket of sockets) {
+      const user = socket.data as SocketUser;
+      const scope = await this.cameraAccess.scopeForUserId(
+        user.userId,
+        user.role,
+      );
+      if (scope.all || (cameraId !== null && scope.cameraIds.has(cameraId))) {
+        socket.emit(name, payload);
+      }
+    }
+  }
+
+  /** To `alerts` sockets, filtering `data.changed.cameraIds` per socket scope. */
+  async toAlertsDataChanged(change: {
+    cameraIds: string[];
+    useCases: string[];
+    shapes: string[];
+  }): Promise<void> {
+    if (!this.server) return;
+    const sockets = await this.server.in('alerts').fetchSockets();
+    for (const socket of sockets) {
+      const user = socket.data as SocketUser;
+      const scope = await this.cameraAccess.scopeForUserId(
+        user.userId,
+        user.role,
+      );
+      if (scope.all) {
+        socket.emit('data.changed', change);
+        continue;
+      }
+      const allowed = change.cameraIds.filter((id) => scope.cameraIds.has(id));
+      if (allowed.length > 0) {
+        socket.emit('data.changed', { ...change, cameraIds: allowed });
+      }
+    }
   }
 
   /** To MANAGER and SUPERADMIN sockets only. */
   toManagers(name: string, payload: unknown): void {
     this.server.to('managers').emit(name, payload);
+  }
+
+  private async evictRevokedCameraRooms(
+    change: CameraAccessChange,
+  ): Promise<void> {
+    if (!this.server) return;
+    const sockets = change.userId
+      ? await this.server.in(`user:${change.userId}`).fetchSockets()
+      : await this.server.fetchSockets();
+    for (const socket of sockets) {
+      const user = socket.data as SocketUser;
+      if (user.role !== 'USER') continue;
+      const scope = await this.cameraAccess.scopeForUserId(
+        user.userId,
+        user.role,
+      );
+      if (scope.all) continue;
+      for (const room of socket.rooms) {
+        if (room.startsWith('camera:')) {
+          const cameraId = room.slice('camera:'.length);
+          if (!scope.cameraIds.has(cameraId)) {
+            socket.leave(room);
+          }
+        }
+      }
+    }
   }
 
   /**

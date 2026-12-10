@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SiteSettingsService } from '../site-settings/site-settings.service';
@@ -24,6 +26,7 @@ export class IntervalStatsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SiteSettingsService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   /**
@@ -31,9 +34,22 @@ export class IntervalStatsService {
    * `totalSec` is what lies inside bucket and range; `count`, `avgSec` and `maxSec` come from the
    * piece in the bucket where the interval starts (and only if it starts at or after `from`).
    */
-  async stats(q: IntervalStatsQueryDto): Promise<IntervalStatsDto> {
+  async stats(
+    q: IntervalStatsQueryDto,
+    actor?: Actor,
+  ): Promise<IntervalStatsDto> {
     const range = parseRange(q);
     assertRange(range, q.bucket);
+    if (actor) {
+      const intersected = await this.cameraAccess.intersectCameraIds(
+        actor,
+        range.cameraIds,
+      );
+      if (!intersected.all) {
+        if (intersected.empty) return { bucket: q.bucket, rows: [] };
+        range.cameraIds = intersected.cameraIds;
+      }
+    }
     const from = Prisma.sql`${range.from.toISOString()}::timestamptz`;
     const to = Prisma.sql`${range.to.toISOString()}::timestamptz`;
 

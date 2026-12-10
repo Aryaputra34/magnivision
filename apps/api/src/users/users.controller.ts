@@ -6,6 +6,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Put,
   Req,
 } from '@nestjs/common';
 import {
@@ -20,6 +21,10 @@ import { CurrentActor, MinRole } from '../auth/decorators';
 import { ApiErrorBody } from '../common/errors';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
+import {
+  UpdateUserCameraAccessDto,
+  UserCameraAccessDto,
+} from './dto/user-camera-access.dto';
 import { UserDto } from './dto/user.dto';
 import { UsersService } from './users.service';
 
@@ -75,6 +80,42 @@ export class UsersController {
       entityId: id,
       before,
       after: dto.password ? { ...after, passwordChanged: true } : after,
+    });
+    return after;
+  }
+
+  @Get(':id/camera-access')
+  @ApiOkResponse({ type: UserCameraAccessDto })
+  getCameraAccess(
+    @CurrentActor() actor: Actor,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<UserCameraAccessDto> {
+    return this.users.getCameraAccess(actor, id);
+  }
+
+  @Put(':id/camera-access')
+  @ApiOkResponse({ type: UserCameraAccessDto })
+  async setCameraAccess(
+    @CurrentActor() actor: Actor,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateUserCameraAccessDto,
+    @Req() req: Request,
+  ): Promise<UserCameraAccessDto> {
+    const { before, after } = await this.users.setCameraAccess(actor, id, dto);
+    setAudit(req, {
+      action: 'user.camera_access',
+      entity: 'user',
+      entityId: id,
+      before: {
+        allCamerasAccess: before.allCamerasAccess,
+        cameraIds: before.cameraIds,
+        groupIds: before.groupIds,
+      },
+      after: {
+        allCamerasAccess: after.allCamerasAccess,
+        cameraIds: after.cameraIds,
+        groupIds: after.groupIds,
+      },
     });
     return after;
   }

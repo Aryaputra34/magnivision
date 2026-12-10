@@ -17,8 +17,9 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AccessEvents } from '../auth/access-events';
-import type { ActorRequest } from '../auth/actor';
-import { MinRole } from '../auth/decorators';
+import type { Actor, ActorRequest } from '../auth/actor';
+import { CurrentActor, MinRole } from '../auth/decorators';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { apiError } from '../common/errors';
 import { ENV, type Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
@@ -38,6 +39,7 @@ export class MediaController {
     private readonly prisma: PrismaService,
     private readonly debugFrames: DebugFramesService,
     private readonly accessEvents: AccessEvents,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   @Get('snapshots/*path')
@@ -53,10 +55,15 @@ export class MediaController {
     content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } },
   })
   async snapshot(
+    @CurrentActor() actor: Actor,
     @Param('path') path: string | string[],
     @Res() res: Response,
   ): Promise<void> {
     const rel = Array.isArray(path) ? path.join('/') : path;
+    const cameraId = rel.split('/')[0];
+    if (!cameraId || !(await this.cameraAccess.canAccess(actor, cameraId))) {
+      throw apiError(404, 'NOT_FOUND', 'Snapshot not found');
+    }
     const file = await resolveSnapshot(this.env.SNAPSHOT_DIR, rel);
     // open first, then answer from the handle: nothing is set on `res` that a failure must undo
     const handle = file ? await open(file, 'r').catch(() => null) : null;
@@ -92,10 +99,11 @@ export class MediaController {
     content: { 'video/mp4': { schema: { type: 'string', format: 'binary' } } },
   })
   async clip(
+    @CurrentActor() actor: Actor,
     @Param('eventId') eventId: string,
     @Res() res: Response,
   ): Promise<void> {
-    await this.clips.stream(eventId, res);
+    await this.clips.stream(eventId, res, actor);
   }
 
   @MinRole('SUPERADMIN')

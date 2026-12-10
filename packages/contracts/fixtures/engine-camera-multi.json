@@ -55,6 +55,7 @@
         "version": 1,
         "schemaVersion": 1,
         "targetFps": 2,
+        "schedule": null,
         "settings": {
           "model_name": "yolo11s.onnx",
           "imgsz": 640,
@@ -80,6 +81,7 @@
         "version": 1,
         "schemaVersion": 1,
         "targetFps": 6,
+        "schedule": null,
         "settings": {
           "model_name": "yolo26s.onnx",
           "imgsz": [384, 640],

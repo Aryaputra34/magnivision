@@ -281,9 +281,9 @@ export class SystemLogService {
     };
   }
 
-  systemEventsCsv(q: SystemEventsFilterDto): CsvExport {
+  async systemEventsCsv(q: SystemEventsFilterDto): Promise<CsvExport> {
     return {
-      ...this.exports.events({ ...q, useCase: 'system' }),
+      ...(await this.exports.events({ ...q, useCase: 'system' })),
       kind: 'system-events',
       filename: this.exports.filename('system-events', parseRange(q)),
     };

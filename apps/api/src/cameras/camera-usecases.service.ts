@@ -6,7 +6,7 @@ import {
 import type { Actor } from '../auth/actor';
 import { apiError, needsSuperadmin } from '../common/errors';
 import { ContractsService } from '../contracts/contracts.service';
-import type { Prisma } from '../generated/prisma/client';
+import { Prisma } from '../generated/prisma/client';
 import { LicenseService } from '../license/license.service';
 import { ModelsService } from '../models/models.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -16,6 +16,7 @@ import type {
   AttachCameraUseCaseDto,
   UpdateCameraUseCaseDto,
 } from './dto/camera-usecase.dto';
+import { normalizeSchedule } from './schedule';
 
 const code = (err: unknown) => (err as { code?: string }).code;
 
@@ -71,6 +72,7 @@ export class CameraUseCasesService {
 
     const enabled = dto.enabled ?? true;
     const targetFps = dto.targetFps ?? contract.defaultFps ?? 5;
+    const schedule = normalizeSchedule(dto.schedule);
 
     let result: AttachUseCaseResult;
     try {
@@ -115,6 +117,10 @@ export class CameraUseCasesService {
             useCase: dto.useCase,
             enabled,
             targetFps,
+            schedule:
+              schedule === undefined || schedule === null
+                ? Prisma.DbNull
+                : schedule,
             activeVersion: 1,
             versions: {
               create: {
@@ -156,6 +162,7 @@ export class CameraUseCasesService {
     useCase: string,
     dto: UpdateCameraUseCaseDto,
   ): Promise<UpdateUseCaseResult> {
+    const schedule = normalizeSchedule(dto.schedule);
     const result = await this.prisma.$transaction(async (tx) => {
       const [camera] = await tx.$queryRaw<
         { id: string; auditCamera: boolean }[]
@@ -193,6 +200,15 @@ export class CameraUseCasesService {
       if (dto.targetFps !== undefined && dto.targetFps !== before.targetFps) {
         data.targetFps = dto.targetFps;
         changed = true;
+      }
+
+      if (schedule !== undefined) {
+        const beforeJson = JSON.stringify(before.schedule ?? null);
+        const nextJson = JSON.stringify(schedule);
+        if (beforeJson !== nextJson) {
+          data.schedule = schedule === null ? Prisma.DbNull : schedule;
+          changed = true;
+        }
       }
 
       const after = changed

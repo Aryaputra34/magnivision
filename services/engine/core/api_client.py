@@ -27,10 +27,12 @@ class EngineApi:
         entries = body.get("cameras") if isinstance(body, dict) else None
         if not isinstance(entries, list):
             raise ApiError("the API answer has no 'cameras' list")
+        raw_tz = body.get("timeZone")
+        time_zone = raw_tz if isinstance(raw_tz, str) and raw_tz else "Asia/Jakarta"
         cameras, skipped = [], []
         for entry in entries:
             try:
-                cameras.append(CameraConfig.from_api(entry))
+                cameras.append(CameraConfig.from_api(entry, time_zone=time_zone))
             except ValueError as e:
                 camera_id = entry.get("id") if isinstance(entry, dict) else None
                 if isinstance(camera_id, str) and camera_id:

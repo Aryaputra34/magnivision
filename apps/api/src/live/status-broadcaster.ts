@@ -4,8 +4,10 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { CameraStatusService } from '../cameras/camera-status.service';
 import { PrismaService } from '../prisma/prisma.service';
+import type { SocketUser } from './handshake';
 import { LiveGateway } from './live.gateway';
 
 const TICK_MS = 2000;
@@ -30,6 +32,7 @@ export class StatusBroadcaster implements OnModuleInit, OnModuleDestroy {
     private readonly gateway: LiveGateway,
     private readonly statuses: CameraStatusService,
     private readonly prisma: PrismaService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   onModuleInit(): void {
@@ -49,10 +52,25 @@ export class StatusBroadcaster implements OnModuleInit, OnModuleDestroy {
     this.busy = true;
     try {
       const statuses = await this.statuses.read(await this.cameraIds());
-      this.gateway.server.to('status').emit('status.snapshot', {
-        at: new Date().toISOString(),
-        cameras: Object.fromEntries(statuses),
-      });
+      const at = new Date().toISOString();
+      const allCameras = Object.fromEntries(statuses);
+      const sockets = await this.gateway.server.in('status').fetchSockets();
+      for (const socket of sockets) {
+        const user = socket.data as SocketUser;
+        const scope = await this.cameraAccess.scopeForUserId(
+          user.userId,
+          user.role,
+        );
+        if (scope.all) {
+          socket.emit('status.snapshot', { at, cameras: allCameras });
+        } else {
+          const filtered: typeof allCameras = {};
+          for (const [camId, status] of statuses) {
+            if (scope.cameraIds.has(camId)) filtered[camId] = status;
+          }
+          socket.emit('status.snapshot', { at, cameras: filtered });
+        }
+      }
     } catch (err) {
       if (Date.now() - this.warnedAt >= WARN_EVERY_MS) {
         this.warnedAt = Date.now();

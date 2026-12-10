@@ -18,6 +18,7 @@ MV_LICENSE_FILE="${MV_LICENSE_FILE:-}"
 MV_ADMIN_USER="${MV_ADMIN_USER:-admin}"
 MV_ADMIN_NAME="${MV_ADMIN_NAME:-Administrator}"
 MV_ADMIN_PASSWORD="${MV_ADMIN_PASSWORD:-}"
+DEMO_PASSWORD="${DEMO_PASSWORD:-}"
 MV_SKIP_GPU_CHECK="${MV_SKIP_GPU_CHECK:-0}"
 MV_SKIP_ADMIN="${MV_SKIP_ADMIN:-0}"
 MV_HTTP_PORT="${MV_HTTP_PORT:-}"
@@ -52,6 +53,7 @@ Options:
   --admin-user <user>       Initial SUPERADMIN username (default: admin)
   --admin-name <name>       Initial SUPERADMIN display name (default: Administrator)
   --admin-password <pass>   Initial SUPERADMIN password (MV_ADMIN_PASSWORD)
+  --demo-password <pass>    Password for demo users when 'demo' profile is enabled (min 10 chars)
   --skip-gpu-check          Skip NVIDIA driver & runtime check
   --skip-admin              Skip initial SUPERADMIN creation
   -h, --help                Show this help
@@ -77,6 +79,7 @@ while [ $# -gt 0 ]; do
     --admin-user) MV_ADMIN_USER="$2"; shift 2 ;;
     --admin-name) MV_ADMIN_NAME="$2"; shift 2 ;;
     --admin-password) MV_ADMIN_PASSWORD="$2"; shift 2 ;;
+    --demo-password) DEMO_PASSWORD="$2"; shift 2 ;;
     --skip-gpu-check) MV_SKIP_GPU_CHECK=1; shift ;;
     --skip-admin) MV_SKIP_ADMIN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -231,6 +234,18 @@ fi
 if printf ',%s,' "$COMPOSE_PROFILES" | grep -q ',engine,'; then
   [ -z "$MV_WEBRTC_UDP_PORT" ] && MV_WEBRTC_UDP_PORT="$(prompt_with_default "WebRTC ICE UDP port (MV_WEBRTC_UDP_PORT)" "$DEFAULT_WEBRTC_UDP_PORT")"
 fi
+if printf ',%s,' "$COMPOSE_PROFILES" | grep -q ',demo,'; then
+  [ -z "$DEMO_PASSWORD" ] && DEMO_PASSWORD="$(get_env_val DEMO_PASSWORD)"
+  if [ "$MV_NON_INTERACTIVE" != "1" ]; then
+    while [ "${#DEMO_PASSWORD}" -lt 10 ]; do
+      [ -n "$DEMO_PASSWORD" ] && warn "DEMO_PASSWORD must be at least 10 characters."
+      read -r -s -p "Password for demo users (DEMO_PASSWORD, min 10 chars): " DEMO_PASSWORD </dev/tty || true
+      echo ""
+    done
+  elif [ "${#DEMO_PASSWORD}" -lt 10 ]; then
+    die "COMPOSE_PROFILES includes 'demo' but DEMO_PASSWORD is missing or shorter than 10 characters."
+  fi
+fi
 [ -z "$MV_DATA_DIR" ] && MV_DATA_DIR="$(prompt_with_default "Data directory (MV_DATA_DIR)" "$DEFAULT_DATA_DIR")"
 
 set_env_val "MV_REGISTRY" "$MV_REGISTRY"
@@ -240,6 +255,10 @@ set_env_val "MV_CADDY_MODE" "$MV_CADDY_MODE"
 set_env_val "COMPOSE_PROFILES" "$COMPOSE_PROFILES"
 set_env_val "MV_DATA_DIR" "$MV_DATA_DIR"
 [ "$MV_CADDY_MODE" = "dev" ] && set_env_val "MV_COOKIE_SECURE" "false"
+if printf ',%s,' "$COMPOSE_PROFILES" | grep -q ',demo,'; then
+  set_env_val "MV_DEMO" "on"
+  set_env_val "DEMO_PASSWORD" "$DEMO_PASSWORD"
+fi
 
 # Optional custom host/internal port overrides passed via environment
 [ -n "$MV_HTTP_PORT" ] && set_env_val "MV_HTTP_PORT" "$MV_HTTP_PORT"

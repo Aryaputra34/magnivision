@@ -41,6 +41,8 @@ Options:
   --registry-pass <pass>    Registry password/token for docker login (MV_REGISTRY_PASS)
   --site-address <host>     Hostname or IP for dashboard URL & TLS (MV_SITE_ADDRESS)
   --caddy-mode <mode>       internal-tls | custom-tls | dev (MV_CADDY_MODE)
+  --http-port <port>        Public HTTP port for Caddy (MV_HTTP_PORT, default 80)
+  --https-port <port>       Public HTTPS port for Caddy (MV_HTTPS_PORT, default 443)
   --profiles <list>         Compose profiles (COMPOSE_PROFILES, e.g. engine,web)
   --data-dir <path>         Host data directory (MV_DATA_DIR, default ./data)
   --install-dir <path>      Target directory containing docker-compose.release.yml
@@ -63,6 +65,8 @@ while [ $# -gt 0 ]; do
     --registry-pass) MV_REGISTRY_PASS="$2"; shift 2 ;;
     --site-address) MV_SITE_ADDRESS="$2"; shift 2 ;;
     --caddy-mode) MV_CADDY_MODE="$2"; shift 2 ;;
+    --http-port) MV_HTTP_PORT="$2"; shift 2 ;;
+    --https-port) MV_HTTPS_PORT="$2"; shift 2 ;;
     --profiles) COMPOSE_PROFILES="$2"; shift 2 ;;
     --data-dir) MV_DATA_DIR="$2"; shift 2 ;;
     --install-dir) MV_INSTALL_DIR="$2"; shift 2 ;;
@@ -179,6 +183,21 @@ DEFAULT_SITE_ADDRESS="$(get_env_val MV_SITE_ADDRESS)"
 DEFAULT_CADDY_MODE="$(get_env_val MV_CADDY_MODE)"
 [ -z "$DEFAULT_CADDY_MODE" ] && DEFAULT_CADDY_MODE="internal-tls"
 
+DEFAULT_HTTP_PORT="$(get_env_val MV_HTTP_PORT)"
+[ -z "$DEFAULT_HTTP_PORT" ] && DEFAULT_HTTP_PORT="80"
+
+DEFAULT_HTTPS_PORT="$(get_env_val MV_HTTPS_PORT)"
+[ -z "$DEFAULT_HTTPS_PORT" ] && DEFAULT_HTTPS_PORT="443"
+
+DEFAULT_API_PORT="$(get_env_val MV_API_PORT)"
+[ -z "$DEFAULT_API_PORT" ] && DEFAULT_API_PORT="3001"
+
+DEFAULT_WEB_PORT="$(get_env_val MV_WEB_PORT)"
+[ -z "$DEFAULT_WEB_PORT" ] && DEFAULT_WEB_PORT="3000"
+
+DEFAULT_REDIS_PORT="$(get_env_val MV_REDIS_PORT)"
+[ -z "$DEFAULT_REDIS_PORT" ] && DEFAULT_REDIS_PORT="6379"
+
 DEFAULT_PROFILES="$(get_env_val COMPOSE_PROFILES)"
 [ -z "$DEFAULT_PROFILES" ] && DEFAULT_PROFILES="engine,web"
 
@@ -192,6 +211,16 @@ if [ "$MV_SITE_ADDRESS" = "0.0.0.0" ]; then
   warn "MV_SITE_ADDRESS=0.0.0.0 is invalid for browser/WebRTC/TLS; use the server LAN IP or domain instead (MV_BIND_ADDR already binds 0.0.0.0)."
 fi
 [ -z "$MV_CADDY_MODE" ] && MV_CADDY_MODE="$(prompt_with_default "TLS mode (internal-tls|custom-tls|dev)" "$DEFAULT_CADDY_MODE")"
+[ -z "$MV_HTTP_PORT" ] && MV_HTTP_PORT="$(prompt_with_default "Public HTTP port (MV_HTTP_PORT)" "$DEFAULT_HTTP_PORT")"
+[ -z "$MV_HTTPS_PORT" ] && MV_HTTPS_PORT="$(prompt_with_default "Public HTTPS port (MV_HTTPS_PORT)" "$DEFAULT_HTTPS_PORT")"
+if [ "$MV_NON_INTERACTIVE" != "1" ] && [ -z "$MV_API_PORT" ] && [ -z "$MV_WEB_PORT" ] && [ -z "$MV_REDIS_PORT" ]; then
+  read -r -p "Customize internal ports (API:$DEFAULT_API_PORT / Web:$DEFAULT_WEB_PORT / Redis:$DEFAULT_REDIS_PORT)? [y/N]: " custom_ports </dev/tty || true
+  if [ "${custom_ports,,}" = "y" ] || [ "${custom_ports,,}" = "yes" ]; then
+    MV_API_PORT="$(prompt_with_default "API loopback port (MV_API_PORT)" "$DEFAULT_API_PORT")"
+    MV_WEB_PORT="$(prompt_with_default "Web container port (MV_WEB_PORT)" "$DEFAULT_WEB_PORT")"
+    MV_REDIS_PORT="$(prompt_with_default "Redis loopback port (MV_REDIS_PORT)" "$DEFAULT_REDIS_PORT")"
+  fi
+fi
 [ -z "$COMPOSE_PROFILES" ] && COMPOSE_PROFILES="$(prompt_with_default "Compose profiles" "$DEFAULT_PROFILES")"
 [ -z "$MV_DATA_DIR" ] && MV_DATA_DIR="$(prompt_with_default "Data directory (MV_DATA_DIR)" "$DEFAULT_DATA_DIR")"
 
@@ -244,8 +273,8 @@ if [ -n "$MV_REGISTRY_USER" ] && [ -n "$MV_REGISTRY_PASS" ]; then
   log "Logging into registry $REGISTRY_HOST"
   printf '%s\n' "$MV_REGISTRY_PASS" | docker login "$REGISTRY_HOST" -u "$MV_REGISTRY_USER" --password-stdin
 elif [ "$MV_NON_INTERACTIVE" != "1" ] && [ -t 0 ]; then
-  read -r -p "Run 'docker login $REGISTRY_HOST' now? [y/N]: " do_login </dev/tty || true
-  if [ "${do_login,,}" = "y" ] || [ "${do_login,,}" = "yes" ]; then
+  read -r -p "Run 'docker login $REGISTRY_HOST' now? [Y/n]: " do_login </dev/tty || true
+  if [ -z "$do_login" ] || [ "${do_login,,}" = "y" ] || [ "${do_login,,}" = "yes" ]; then
     docker login "$REGISTRY_HOST" </dev/tty
   fi
 fi

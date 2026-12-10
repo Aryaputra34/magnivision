@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { apiError } from '../common/errors';
 import { ContractsService } from '../contracts/contracts.service';
 import type { Prisma } from '../generated/prisma/client';
@@ -32,11 +34,16 @@ export class ListsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly contracts: ContractsService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   /** The event filters as a Prisma `where`, shared by the list and the CSV export. */
-  eventWhere(q: EventFilterDto): Prisma.EventWhereInput {
+  eventWhere(
+    q: EventFilterDto,
+    scopedCameraIds?: string[],
+  ): Prisma.EventWhereInput {
     const range = parseRange(q);
+    const cameraIds = scopedCameraIds ?? range.cameraIds;
     const registry = this.contracts.registry;
     const types = splitList(q.types, '/types');
     const severities = splitList(q.severity, '/severity');
@@ -54,7 +61,7 @@ export class ListsService {
     return {
       AND: [
         { time: { gte: range.from, lt: range.to } },
-        ...(range.cameraIds ? [{ cameraId: { in: range.cameraIds } }] : []),
+        ...(cameraIds ? [{ cameraId: { in: cameraIds } }] : []),
         ...(range.useCase ? [{ useCase: range.useCase }] : []),
         ...(types ? [{ type: { in: types } }] : []),
         ...(severities ? [{ severity: { in: severities as Severity[] } }] : []),
@@ -71,12 +78,16 @@ export class ListsService {
   }
 
   /** The interval filters (the range is on `start`) as a Prisma `where`. */
-  intervalWhere(q: IntervalFilterDto): Prisma.IntervalWhereInput {
+  intervalWhere(
+    q: IntervalFilterDto,
+    scopedCameraIds?: string[],
+  ): Prisma.IntervalWhereInput {
     const range = parseRange(q);
+    const cameraIds = scopedCameraIds ?? range.cameraIds;
     return {
       AND: [
         { start: { gte: range.from, lt: range.to } },
-        ...(range.cameraIds ? [{ cameraId: { in: range.cameraIds } }] : []),
+        ...(cameraIds ? [{ cameraId: { in: cameraIds } }] : []),
         ...(range.useCase ? [{ useCase: range.useCase }] : []),
         ...(q.kind ? [{ kind: q.kind }] : []),
         ...(wantsSystem(
@@ -91,23 +102,80 @@ export class ListsService {
     };
   }
 
-  async events(q: EventListQueryDto): Promise<Page<EventRow>> {
-    const where = this.eventWhere(q);
+  async events(q: EventListQueryDto, actor?: Actor): Promise<Page<EventRow>> {
+    const range = parseRange(q);
+    let scopedCameraIds: string[] | undefined;
+    if (actor) {
+      const intersected = await this.cameraAccess.intersectCameraIds(
+        actor,
+        range.cameraIds,
+      );
+      if (!intersected.all) {
+        if (intersected.empty) {
+          // still validate filters/cursor so bad requests stay 400
+          this.eventWhere(q);
+          if (q.cursor) decodeCursor(q.cursor);
+          return { rows: [], nextCursor: null };
+        }
+        scopedCameraIds = intersected.cameraIds;
+      }
+    }
+    if (q.bookmarked === true && actor?.type !== 'user') {
+      this.eventWhere(q);
+      if (q.cursor) decodeCursor(q.cursor);
+      return { rows: [], nextCursor: null };
+    }
+    const baseWhere = this.eventWhere(q, scopedCameraIds);
+    const where: Prisma.EventWhereInput =
+      q.bookmarked === true && actor?.type === 'user'
+        ? { AND: [baseWhere, { bookmarks: { some: { userId: actor.id } } }] }
+        : baseWhere;
     const limit = q.limit ?? DEFAULT_LIMIT;
     const after = q.cursor ? decodeCursor(q.cursor) : undefined;
+    const finalWhere = after
+      ? {
+          AND: [
+            where,
+            keysetAfter<Prisma.EventWhereInput>(
+              'time',
+              { value: new Date(after.t), id: after.id },
+              'desc',
+            ),
+          ],
+        }
+      : where;
+
+    if (actor?.type === 'user') {
+      const found = await this.prisma.event.findMany({
+        where: finalWhere,
+        orderBy: [{ time: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+        include: {
+          ...EVENT_INCLUDE,
+          bookmarks: {
+            where: { userId: actor.id },
+            select: { note: true },
+          },
+        },
+      });
+      const page = found.slice(0, limit);
+      const last = page[page.length - 1];
+      return {
+        rows: page.map((e) =>
+          eventRow(e, {
+            bookmarked: e.bookmarks.length > 0,
+            bookmarkNote: e.bookmarks[0]?.note ?? null,
+          }),
+        ),
+        nextCursor:
+          found.length > limit
+            ? encodeCursor({ t: last.time.toISOString(), id: last.id })
+            : null,
+      };
+    }
+
     const found = await this.prisma.event.findMany({
-      where: after
-        ? {
-            AND: [
-              where,
-              keysetAfter<Prisma.EventWhereInput>(
-                'time',
-                { value: new Date(after.t), id: after.id },
-                'desc',
-              ),
-            ],
-          }
-        : where,
+      where: finalWhere,
       orderBy: [{ time: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       include: EVENT_INCLUDE,
@@ -115,7 +183,7 @@ export class ListsService {
     const page = found.slice(0, limit);
     const last = page[page.length - 1];
     return {
-      rows: page.map(eventRow),
+      rows: page.map((e) => eventRow(e)),
       nextCursor:
         found.length > limit
           ? encodeCursor({ t: last.time.toISOString(), id: last.id })
@@ -123,8 +191,27 @@ export class ListsService {
     };
   }
 
-  async intervals(q: IntervalListQueryDto): Promise<Page<IntervalRow>> {
-    const where = this.intervalWhere(q);
+  async intervals(
+    q: IntervalListQueryDto,
+    actor?: Actor,
+  ): Promise<Page<IntervalRow>> {
+    const range = parseRange(q);
+    let scopedCameraIds: string[] | undefined;
+    if (actor) {
+      const intersected = await this.cameraAccess.intersectCameraIds(
+        actor,
+        range.cameraIds,
+      );
+      if (!intersected.all) {
+        if (intersected.empty) {
+          this.intervalWhere(q);
+          if (q.cursor) decodeCursor(q.cursor);
+          return { rows: [], nextCursor: null };
+        }
+        scopedCameraIds = intersected.cameraIds;
+      }
+    }
+    const where = this.intervalWhere(q, scopedCameraIds);
     const limit = q.limit ?? DEFAULT_LIMIT;
     const after = q.cursor ? decodeCursor(q.cursor) : undefined;
     const found = await this.prisma.interval.findMany({

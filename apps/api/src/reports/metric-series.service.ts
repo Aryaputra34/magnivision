@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { apiError } from '../common/errors';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -17,10 +19,14 @@ export class MetricSeriesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: SiteSettingsService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   /** One value per camera and bucket: an aggregate of the minute rows, or the minutes at or above a threshold. */
-  async series(q: MetricSeriesQueryDto): Promise<MetricSeriesDto> {
+  async series(
+    q: MetricSeriesQueryDto,
+    actor?: Actor,
+  ): Promise<MetricSeriesDto> {
     if ((q.agg === undefined) === (q.above === undefined)) {
       throw apiError(400, 'VALIDATION_FAILED', 'Request validation failed', [
         { path: '/agg', message: 'give exactly one of agg and above' },
@@ -28,6 +34,16 @@ export class MetricSeriesService {
     }
     const range = parseRange(q);
     assertRange(range, q.bucket);
+    if (actor) {
+      const intersected = await this.cameraAccess.intersectCameraIds(
+        actor,
+        range.cameraIds,
+      );
+      if (!intersected.all) {
+        if (intersected.empty) return { bucket: q.bucket, rows: [] };
+        range.cameraIds = intersected.cameraIds;
+      }
+    }
 
     // `agg` is one of the closed METRIC_AGGS (validated), so it is safe as SQL text
     const value =

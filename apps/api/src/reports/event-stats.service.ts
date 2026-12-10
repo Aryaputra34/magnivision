@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { ContractsService } from '../contracts/contracts.service';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -39,9 +41,10 @@ export class EventStatsService {
     private readonly prisma: PrismaService,
     private readonly contracts: ContractsService,
     private readonly settings: SiteSettingsService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
-  async stats(q: EventStatsQueryDto): Promise<EventStatsDto> {
+  async stats(q: EventStatsQueryDto, actor?: Actor): Promise<EventStatsDto> {
     const range = parseRange(q);
     assertRange(range, q.bucket);
     const types = splitList(q.types, '/types');
@@ -84,6 +87,17 @@ export class EventStatsService {
         '/max',
         `data.${q.max} is not a number field of the requested types (types is required)`,
       );
+    }
+
+    if (actor) {
+      const intersected = await this.cameraAccess.intersectCameraIds(
+        actor,
+        range.cameraIds,
+      );
+      if (!intersected.all) {
+        if (intersected.empty) return { bucket: q.bucket, rows: [] };
+        range.cameraIds = intersected.cameraIds;
+      }
     }
 
     // system events (engine_started, ...) are not park data: only when asked for by name

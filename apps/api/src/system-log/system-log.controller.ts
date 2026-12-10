@@ -98,6 +98,11 @@ export class SystemLogController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.responder.send(this.log.systemEventsCsv(q), actor, req, res);
+    await this.responder.send(
+      await this.log.systemEventsCsv(q),
+      actor,
+      req,
+      res,
+    );
   }
 }

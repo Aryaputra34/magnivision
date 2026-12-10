@@ -56,6 +56,7 @@ describe('users', () => {
     const body = u.body as UserBody;
     expect(Object.keys(body).sort()).toEqual([
       'active',
+      'allCamerasAccess',
       'createdAt',
       'id',
       'name',

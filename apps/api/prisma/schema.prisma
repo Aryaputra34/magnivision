@@ -45,15 +45,19 @@ enum Severity {
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  username     String     @unique
-  name         String
-  passwordHash String
-  role         Role
-  active       Boolean    @default(true)
-  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
-  apiTokens    ApiToken[]
+  id                String                  @id @default(uuid()) @db.Uuid
+  username          String                  @unique
+  name              String
+  passwordHash      String
+  role              Role
+  active            Boolean                 @default(true)
+  allCamerasAccess  Boolean                 @default(true)
+  createdAt         DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime                @updatedAt @db.Timestamptz(3)
+  apiTokens         ApiToken[]
+  cameraAccess      UserCameraAccess[]
+  cameraGroupAccess UserCameraGroupAccess[]
+  eventBookmarks    EventBookmark[]
 }
 
 model ApiToken {
@@ -120,13 +124,51 @@ model Camera {
   clipBeforeSec         Int             @default(15)
   clipAfterSec          Int             @default(15)
   nxCameraId            String?
-  firstSeenAt           DateTime?       @db.Timestamptz(3) // first time the engine's status key was seen
-  createdAt             DateTime        @default(now()) @db.Timestamptz(3)
-  updatedAt             DateTime        @updatedAt @db.Timestamptz(3)
+  groupId               String?            @db.Uuid
+  group                 CameraGroup?       @relation(fields: [groupId], references: [id], onDelete: SetNull, onUpdate: Restrict)
+  firstSeenAt           DateTime?          @db.Timestamptz(3) // first time the engine's status key was seen
+  createdAt             DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime           @updatedAt @db.Timestamptz(3)
   useCases              CameraUseCase[]
   events                Event[]
   intervals             Interval[]
   metrics               Metric[]
+  userAccess            UserCameraAccess[]
+
+  @@index([groupId])
+}
+
+model CameraGroup {
+  id          String                  @id @default(uuid()) @db.Uuid
+  name        String                  @unique
+  description String?
+  createdById String?                 @db.Uuid
+  createdAt   DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
+  cameras     Camera[]
+  userAccess  UserCameraGroupAccess[]
+}
+
+model UserCameraAccess {
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  cameraId  String
+  camera    Camera   @relation(fields: [cameraId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, cameraId])
+  @@index([cameraId])
+}
+
+model UserCameraGroupAccess {
+  userId    String      @db.Uuid
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  groupId   String      @db.Uuid
+  group     CameraGroup @relation(fields: [groupId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  createdAt DateTime    @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, groupId])
+  @@index([groupId])
 }
 
 /// Assignment of one use case on one camera (1 Camera -> 0..N UseCases).
@@ -138,6 +180,8 @@ model CameraUseCase {
   enabled       Boolean                      @default(true)
   /// Target inference FPS for this use case (throttled from the camera's decoded stream).
   targetFps     Int                          @default(5)
+  /// Optional active hours schedule (null = active 24/7).
+  schedule      Json?
   activeVersion Int
   createdAt     DateTime                     @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime                     @updatedAt @db.Timestamptz(3)
@@ -174,12 +218,25 @@ model Event {
   schemaVersion Int
   snapshotPath  String?
   data          Json
-  ingestedAt    DateTime  @default(now()) @db.Timestamptz(3)
+  ingestedAt    DateTime        @default(now()) @db.Timestamptz(3)
   evidence      Evidence?
+  bookmarks     EventBookmark[]
 
   @@index([cameraId, type, time])
   @@index([cameraId, useCase, time])
   @@index([time])
+}
+
+model EventBookmark {
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+  note      String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, eventId])
+  @@index([userId, createdAt])
 }
 
 model Interval {

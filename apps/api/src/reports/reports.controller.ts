@@ -1,5 +1,7 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import type { Actor } from '../auth/actor';
+import { CurrentActor } from '../auth/decorators';
 import { EventStatsDto, EventStatsQueryDto } from './dto/event-stats.dto';
 import {
   IntervalStatsDto,
@@ -22,19 +24,28 @@ export class ReportsController {
 
   @Get('events/stats')
   @ApiOkResponse({ type: EventStatsDto })
-  eventStats(@Query() q: EventStatsQueryDto): Promise<EventStatsDto> {
-    return this.events.stats(q);
+  eventStats(
+    @CurrentActor() actor: Actor,
+    @Query() q: EventStatsQueryDto,
+  ): Promise<EventStatsDto> {
+    return this.events.stats(q, actor);
   }
 
   @Get('intervals/stats')
   @ApiOkResponse({ type: IntervalStatsDto })
-  intervalStats(@Query() q: IntervalStatsQueryDto): Promise<IntervalStatsDto> {
-    return this.intervals.stats(q);
+  intervalStats(
+    @CurrentActor() actor: Actor,
+    @Query() q: IntervalStatsQueryDto,
+  ): Promise<IntervalStatsDto> {
+    return this.intervals.stats(q, actor);
   }
 
   @Get('metrics/series')
   @ApiOkResponse({ type: MetricSeriesDto })
-  metricSeries(@Query() q: MetricSeriesQueryDto): Promise<MetricSeriesDto> {
-    return this.metrics.series(q);
+  metricSeries(
+    @CurrentActor() actor: Actor,
+    @Query() q: MetricSeriesQueryDto,
+  ): Promise<MetricSeriesDto> {
+    return this.metrics.series(q, actor);
   }
 }

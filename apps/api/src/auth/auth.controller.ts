@@ -24,6 +24,7 @@ import { Throttle } from '@nestjs/throttler';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import type { CookieOptions, Request, Response } from 'express';
 import { setAudit, SkipAudit } from '../audit/audit-context';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { ApiErrorBody } from '../common/errors';
 import { ENV, type Env } from '../config/env';
 import type { Actor, ActorRequest } from './actor';
@@ -56,6 +57,7 @@ export class LoginDto {
 export class AuthController {
   constructor(
     private readonly auth: AuthService,
+    private readonly cameraAccess: CameraAccessService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -120,13 +122,20 @@ export class AuthController {
 
   /**
    * Caddy's forward_auth asks this before it lets a WHEP call through to MediaMTX: 204 with a
-   * session or an API token, 401 (the global guard) without. No body.
+   * session or an API token allowed to access the camera in `X-Forwarded-Uri`, 403 if the user
+   * does not have access to that camera, 401 (the global guard) without auth. No body.
    */
   @Get('check')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'A valid session or API token' })
-  check(): void {
-    // the global AuthGuard has done the work
+  async check(
+    @CurrentActor() actor: Actor,
+    @Req() req: ActorRequest,
+  ): Promise<void> {
+    await this.cameraAccess.assertCanAccessWebRtcUri(
+      actor,
+      req.headers['x-forwarded-uri'],
+    );
   }
 
   @Get('me')

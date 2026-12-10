@@ -130,17 +130,63 @@ describe('api tokens', () => {
     }
   });
 
-  it('MANAGER gets 403 on all three endpoints', async () => {
-    const { cookie } = await asRole(app, 'MANAGER');
+  it('MANAGER can manage USER/MANAGER tokens but gets 403 on SUPERADMIN tokens', async () => {
+    const superToken = await mint('SUPERADMIN', 'sa-token');
+    const { cookie: managerCookie } = await asRole(app, 'MANAGER');
+
+    // MANAGER can create USER and MANAGER tokens
+    const createdUser = await http()
+      .post('/api/v1/api-tokens')
+      .set('Cookie', managerCookie)
+      .send({ name: 'pos-reader', role: 'USER' })
+      .expect(201);
+    const createdMgr = await http()
+      .post('/api/v1/api-tokens')
+      .set('Cookie', managerCookie)
+      .send({ name: 'mgr-int', role: 'MANAGER' })
+      .expect(201);
+
+    // MANAGER cannot create a SUPERADMIN token
     await http()
       .post('/api/v1/api-tokens')
-      .set('Cookie', cookie)
+      .set('Cookie', managerCookie)
+      .send({ name: 'escalate', role: 'SUPERADMIN' })
+      .expect(403);
+
+    // MANAGER list hides SUPERADMIN tokens
+    const list = await http()
+      .get('/api/v1/api-tokens')
+      .set('Cookie', managerCookie)
+      .expect(200);
+    const ids = (list.body as { id: string }[]).map((r) => r.id);
+    expect(ids).toContain((createdUser.body as TokenBody).id);
+    expect(ids).toContain((createdMgr.body as TokenBody).id);
+    expect(ids).not.toContain(superToken.id);
+
+    // MANAGER cannot revoke a SUPERADMIN token, but can revoke USER/MANAGER tokens
+    await http()
+      .delete(`/api/v1/api-tokens/${superToken.id}`)
+      .set('Cookie', managerCookie)
+      .expect(403);
+    await http()
+      .delete(`/api/v1/api-tokens/${(createdUser.body as TokenBody).id}`)
+      .set('Cookie', managerCookie)
+      .expect(204);
+
+    // USER gets 403 on all three endpoints
+    const { cookie: userCookie } = await asRole(app, 'USER');
+    await http()
+      .post('/api/v1/api-tokens')
+      .set('Cookie', userCookie)
       .send({ name: 'x', role: 'USER' })
       .expect(403);
-    await http().get('/api/v1/api-tokens').set('Cookie', cookie).expect(403);
     await http()
-      .delete('/api/v1/api-tokens/00000000-0000-4000-8000-000000000000')
-      .set('Cookie', cookie)
+      .get('/api/v1/api-tokens')
+      .set('Cookie', userCookie)
+      .expect(403);
+    await http()
+      .delete(`/api/v1/api-tokens/${(createdMgr.body as TokenBody).id}`)
+      .set('Cookie', userCookie)
       .expect(403);
   });
 

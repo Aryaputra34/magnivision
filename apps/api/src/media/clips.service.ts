@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { apiError } from '../common/errors';
 import { ENV, type Env } from '../config/env';
 import { PrismaService } from '../prisma/prisma.service';
@@ -24,6 +26,7 @@ export class ClipsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly playback: PlaybackService,
+    private readonly cameraAccess: CameraAccessService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -32,7 +35,7 @@ export class ClipsService {
    * before the first byte is a JSON error; `res` is untouched until playback has answered 2xx.
    * The request to playback is aborted when the client goes away.
    */
-  async stream(eventId: string, res: Response): Promise<void> {
+  async stream(eventId: string, res: Response, actor?: Actor): Promise<void> {
     // before the first await: a client that leaves while the event is looked up aborts the fetch too
     const gone = new AbortController();
     res.once('close', () => gone.abort());
@@ -54,6 +57,15 @@ export class ClipsService {
       },
     });
     if (!event) throw apiError(404, 'NOT_FOUND', 'Event not found');
+    if (actor) {
+      const scope = await this.cameraAccess.scopeFor(actor);
+      if (
+        !scope.all &&
+        (!event.cameraId || !scope.cameraIds.has(event.cameraId))
+      ) {
+        throw apiError(404, 'NOT_FOUND', 'Event not found');
+      }
+    }
 
     if (await this.sendKept(event, res)) return;
 

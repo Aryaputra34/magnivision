@@ -23,6 +23,7 @@ const camera: CameraWithUseCases = {
   clipBeforeSec: 15,
   clipAfterSec: 15,
   nxCameraId: null,
+  groupId: null,
   firstSeenAt: null,
   createdAt: new Date('2026-01-01T00:00:00.000Z'),
   updatedAt: new Date('2026-01-02T00:00:00.000Z'),
@@ -33,6 +34,7 @@ const camera: CameraWithUseCases = {
       useCase: 'vehicle_gate',
       enabled: true,
       targetFps: 5,
+      schedule: null,
       activeVersion: 3,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-02T00:00:00.000Z'),
@@ -40,7 +42,15 @@ const camera: CameraWithUseCases = {
   ],
 };
 
-const USER_KEYS = ['area', 'enabled', 'id', 'liveUrls', 'name', 'useCases'];
+const USER_KEYS = [
+  'area',
+  'enabled',
+  'groupId',
+  'id',
+  'liveUrls',
+  'name',
+  'useCases',
+];
 const MANAGER_KEYS = [
   ...USER_KEYS,
   'auditCamera',
@@ -65,6 +75,7 @@ describe('toCameraView', () => {
         useCase: 'vehicle_gate',
         enabled: true,
         targetFps: 5,
+        schedule: null,
         activeVersion: 3,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedAt: new Date('2026-01-02T00:00:00.000Z'),

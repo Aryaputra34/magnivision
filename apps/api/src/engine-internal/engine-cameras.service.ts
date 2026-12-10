@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { InferenceSchedule } from '../cameras/schedule';
 import { UrlCipher } from '../cameras/url-cipher';
 import type { Camera } from '../generated/prisma/client';
 import { ENV, type Env } from '../config/env';
@@ -7,6 +8,7 @@ import { LicenseService } from '../license/license.service';
 import { mediamtxPaths } from '../mediamtx/paths';
 import { ModelsService } from '../models/models.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { SiteSettingsService } from '../site-settings/site-settings.service';
 
 export type EngineCameraUseCase = {
   useCase: string;
@@ -15,6 +17,8 @@ export type EngineCameraUseCase = {
   /** Of that version. */
   schemaVersion: number;
   targetFps: number;
+  /** Optional active hours schedule in SiteSettings.timeZone; null = 24/7. */
+  schedule: InferenceSchedule | null;
   /** The active version's settings with schema defaults filled in. */
   settings: Record<string, unknown>;
   /** `path` is relative to the models directory: the registry row of `model_id`, else `model_name`. */
@@ -41,8 +45,13 @@ export class EngineCamerasService {
     private readonly cipher: UrlCipher,
     private readonly models: ModelsService,
     private readonly license: LicenseService,
+    private readonly settings: SiteSettingsService,
     @Inject(ENV) private readonly env: Env,
   ) {}
+
+  get timeZone(): string {
+    return this.settings.timeZone;
+  }
 
   /**
    * With MediaMTX configured the engine reads every non-FILE camera through it (one connection
@@ -114,6 +123,7 @@ export class EngineCamerasService {
           version: uc.activeVersion,
           schemaVersion: active.schemaVersion,
           targetFps: uc.targetFps,
+          schedule: (uc.schedule as InferenceSchedule | null) ?? null,
           settings,
           model: {
             path: registryFile ?? (settings.model_name as string),

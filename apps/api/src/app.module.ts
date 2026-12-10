@@ -5,6 +5,9 @@ import { ApiTokensModule } from './api-tokens/api-tokens.module';
 import { ErrorFilter } from './common/error.filter';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { BookmarksModule } from './bookmarks/bookmarks.module';
+import { CameraAccessModule } from './camera-access/camera-access.module';
+import { CameraGroupsModule } from './camera-groups/camera-groups.module';
 import { ENV, type Env } from './config/env';
 import { CamerasModule } from './cameras/cameras.module';
 import { ContractsModule } from './contracts/contracts.module';
@@ -42,11 +45,14 @@ export class AppModule {
         LicenseModule,
         TerminusModule,
         AuthModule,
+        CameraAccessModule,
         AuditModule,
         SystemLogModule,
         UsersModule,
         ApiTokensModule,
         CamerasModule,
+        CameraGroupsModule,
+        BookmarksModule,
         EngineInternalModule,
         EvidenceModule,
         IngestModule,

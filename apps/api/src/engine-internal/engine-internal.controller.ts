@@ -40,11 +40,14 @@ export class EngineInternalController {
   @Get('cameras')
   async list(
     @Query('group') group?: string,
-  ): Promise<{ cameras: EngineCamera[] }> {
+  ): Promise<{ timeZone: string; cameras: EngineCamera[] }> {
     if (typeof group !== 'string' || !GROUP.test(group)) {
       throw new BadRequestException('group must match ^[a-z0-9_-]{1,32}$');
     }
-    return { cameras: await this.cameras.snapshot(group) };
+    return {
+      timeZone: this.cameras.timeZone,
+      cameras: await this.cameras.snapshot(group),
+    };
   }
 
   @Post('models/:id/validation')

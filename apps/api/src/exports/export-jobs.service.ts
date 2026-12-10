@@ -1,6 +1,7 @@
 import { resolve, sep } from 'node:path';
-import { Inject, Injectable } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable } from '@nestjs/common';
 import type { Actor } from '../auth/actor';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { apiError } from '../common/errors';
 import { ENV, type Env } from '../config/env';
 import { ContractsService } from '../contracts/contracts.service';
@@ -37,13 +38,37 @@ export class ExportJobsService {
     @Inject(ENV) private readonly env: Env,
     private readonly prisma: PrismaService,
     private readonly contracts: ContractsService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   async create(dto: CreateExportJobDto, actor: Actor): Promise<ExportJobDto> {
     if (!this.env.GOTENBERG_URL) {
       throw apiError(503, 'UNAVAILABLE', 'PDF export is not configured');
     }
-    const cameraIds = dto.cameraIds ? [...new Set(dto.cameraIds)] : undefined;
+    const scope = await this.cameraAccess.scopeFor(actor);
+    const requested = dto.cameraIds ? [...new Set(dto.cameraIds)] : undefined;
+    let cameraIds: string[] | undefined = requested;
+
+    if (!scope.all) {
+      if (scope.cameraIds.size === 0) {
+        throw new ForbiddenException('No camera access for PDF export');
+      }
+      if (requested) {
+        const at = requested.findIndex((id) => !scope.cameraIds.has(id));
+        if (at >= 0) {
+          throw apiError(
+            400,
+            'VALIDATION_FAILED',
+            'Request validation failed',
+            [{ path: `/cameraIds/${at}`, message: 'no such camera' }],
+          );
+        }
+      } else {
+        // Freeze the user's allowed camera list so the background PdfJob never reads out-of-scope cameras.
+        cameraIds = [...scope.cameraIds].sort();
+      }
+    }
+
     if (cameraIds) {
       const found = await this.prisma.camera.findMany({
         where: { id: { in: cameraIds } },

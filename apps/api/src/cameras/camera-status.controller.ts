@@ -7,6 +7,9 @@ import {
   StreamableFile,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiProduces, ApiTags } from '@nestjs/swagger';
+import type { Actor } from '../auth/actor';
+import { CurrentActor } from '../auth/decorators';
+import { CameraAccessService } from '../camera-access/camera-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   type CameraStatus,
@@ -27,6 +30,7 @@ export class CameraStatusController {
   constructor(
     private readonly statuses: CameraStatusService,
     private readonly prisma: PrismaService,
+    private readonly cameraAccess: CameraAccessService,
   ) {}
 
   @Get('camera-status')
@@ -35,8 +39,13 @@ export class CameraStatusController {
     type: [CameraStatusEntryDto],
     description: 'Every camera, by id',
   })
-  async list(): Promise<({ cameraId: string } & CameraOnline)[]> {
+  async list(
+    @CurrentActor() actor: Actor,
+  ): Promise<({ cameraId: string } & CameraOnline)[]> {
+    const scope = await this.cameraAccess.scopeFor(actor);
+    if (!scope.all && scope.cameraIds.size === 0) return [];
     const cameras = await this.prisma.camera.findMany({
+      where: scope.all ? undefined : { id: { in: [...scope.cameraIds] } },
       select: { id: true },
       orderBy: { id: 'asc' },
     });
@@ -50,7 +59,11 @@ export class CameraStatusController {
   @Get('cameras/:id/status')
   @ApiTags('Integration')
   @ApiOkResponse({ type: CameraOnlineDto })
-  async get(@Param('id') id: string): Promise<CameraOnline> {
+  async get(
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<CameraOnline> {
+    await this.cameraAccess.assertCanAccess(actor, id);
     await this.assertCamera(id);
     return toOnline((await this.statuses.read([id])).get(id) ?? null);
   }
@@ -62,7 +75,11 @@ export class CameraStatusController {
     description: "The engine's latest frame (404 until it has sent one)",
     content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } },
   })
-  async frame(@Param('id') id: string): Promise<StreamableFile> {
+  async frame(
+    @CurrentActor() actor: Actor,
+    @Param('id') id: string,
+  ): Promise<StreamableFile> {
+    await this.cameraAccess.assertCanAccess(actor, id);
     await this.assertCamera(id);
     const jpeg = await this.statuses.frame(id);
     if (!jpeg) throw new NotFoundException('No frame yet');

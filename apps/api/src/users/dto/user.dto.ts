@@ -8,6 +8,7 @@ export class UserDto {
   @ApiProperty() name!: string;
   @ApiProperty({ enum: Role, enumName: 'Role' }) role!: Role;
   @ApiProperty() active!: boolean;
+  @ApiProperty() allCamerasAccess!: boolean;
   @ApiProperty() createdAt!: Date;
 
   static from(u: {
@@ -16,6 +17,7 @@ export class UserDto {
     name: string;
     role: Role;
     active: boolean;
+    allCamerasAccess: boolean;
     createdAt: Date;
   }): UserDto {
     return {
@@ -24,6 +26,7 @@ export class UserDto {
       name: u.name,
       role: u.role,
       active: u.active,
+      allCamerasAccess: u.allCamerasAccess,
       createdAt: u.createdAt,
     };
   }

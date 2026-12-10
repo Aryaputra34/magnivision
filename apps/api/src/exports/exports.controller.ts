@@ -31,7 +31,12 @@ export class ExportsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.responder.send(this.exports.events(q), actor, req, res);
+    await this.responder.send(
+      await this.exports.events(q, actor),
+      actor,
+      req,
+      res,
+    );
   }
 
   @Get('intervals.csv')
@@ -43,7 +48,12 @@ export class ExportsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.responder.send(this.exports.intervals(q), actor, req, res);
+    await this.responder.send(
+      await this.exports.intervals(q, actor),
+      actor,
+      req,
+      res,
+    );
   }
 
   @Get('metrics.csv')
@@ -55,7 +65,12 @@ export class ExportsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.responder.send(this.exports.metrics(q), actor, req, res);
+    await this.responder.send(
+      await this.exports.metrics(q, actor),
+      actor,
+      req,
+      res,
+    );
   }
 
   @Get('summary.csv')
@@ -67,6 +82,6 @@ export class ExportsController {
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    await this.responder.send(this.exports.summary(q), actor, req, res);
+    await this.responder.send(this.exports.summary(q, actor), actor, req, res);
   }
 }

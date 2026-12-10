@@ -14,6 +14,7 @@ import { App } from 'supertest/types';
 import { LicenseService } from '../src/license/license.service';
 import { createTestApp, TEST_ENGINE_TOKEN } from './app';
 import { asRole } from './helpers/auth';
+import { validSettings } from './helpers/settings';
 import { flushRedis, ownerQuery, resetDb } from './setup/db';
 
 const MACHINE_ID = hashMachineFingerprint({
@@ -21,49 +22,8 @@ const MACHINE_ID = hashMachineFingerprint({
   productUuid: '550e8400-e29b-41d4-a716-446655440000',
 });
 
-const VEHICLE_GATE_SETTINGS = {
-  model_name: 'yolo26l.onnx',
-  imgsz: 640,
-  tripwire: { start: [0.76, 0.58], end: [0.05, 0.43] },
-  roi_polygon: [
-    [0.0, 0.15],
-    [0.83, 0.15],
-    [0.8, 1.0],
-    [0.0, 1.0],
-  ],
-  track_activation_thresh: 0.25,
-  lost_track_buffer: 75,
-  matching_thresh: 0.7,
-  frame_rate: 25,
-  confidence_threshold: 0.3,
-  anpr: {
-    enabled: false,
-    model_path: 'models/license_plate_detector.onnx',
-    min_plate_confidence: 0.25,
-  },
-  nx_bookmark: {
-    tag: '#vehicle_audit',
-    title: '[GATE AUDIT] Vehicle Entry Logged',
-    duration_ms: 10000,
-  },
-};
-
-const CASHIER_SETTINGS = {
-  model_name: 'yolo26s.onnx',
-  imgsz: 640,
-  clerk_zone: [
-    [0.1, 0.1],
-    [0.4, 0.1],
-    [0.4, 0.4],
-    [0.1, 0.4],
-  ],
-  customer_zone: [
-    [0.5, 0.1],
-    [0.9, 0.1],
-    [0.9, 0.5],
-    [0.5, 0.5],
-  ],
-};
+const VEHICLE_GATE_SETTINGS = validSettings('vehicle_gate');
+const CASHIER_SETTINGS = validSettings('cashier_presence');
 
 function signDev(overrides: Partial<LicensePayload> = {}): string {
   return encodeLicense(
@@ -144,10 +104,10 @@ describe('Hybrid License (e2e)', () => {
 
     // Engine snapshot is empty
     const snap = await request(app.getHttpServer())
-      .get('/internal/engine/cameras')
+      .get('/internal/engine/cameras?group=default')
       .set('Authorization', `Bearer ${TEST_ENGINE_TOKEN}`)
       .expect(200);
-    expect(snap.body).toEqual([]);
+    expect((snap.body as { cameras: unknown[] }).cameras).toEqual([]);
 
     // Activating a camera is blocked
     const createRes = await request(app.getHttpServer())
@@ -163,17 +123,26 @@ describe('Hybrid License (e2e)', () => {
     expect(createRes.body).toMatchObject({ code: 'LICENSE_INACTIVE' });
 
     // Read-only events & CSV export remain available
+    const range = {
+      from: '2026-06-01T00:00:00Z',
+      to: '2026-06-02T00:00:00Z',
+    };
     await request(app.getHttpServer())
       .get('/api/v1/events')
+      .query(range)
       .set('Cookie', user.cookie)
       .expect(200);
     await request(app.getHttpServer())
       .get('/api/v1/exports/events.csv')
+      .query(range)
       .set('Cookie', user.cookie)
       .expect(200);
   });
 
   it('enforces maxCameras, use-case license & quota, features, and soft-downgrade deterministic engine cap', async () => {
+    await ownerQuery(
+      `UPDATE "LicenseState" SET "lastSeenAt" = '2026-06-01T00:00:00Z'::timestamptz WHERE "id" = 1`,
+    );
     const app = await startApp();
     app.get(LicenseService).setClock(() => new Date('2026-06-01T00:00:00Z'));
     const admin = await asRole(app, 'SUPERADMIN');
@@ -287,7 +256,7 @@ describe('Hybrid License (e2e)', () => {
     const pdf = await request(app.getHttpServer())
       .post('/api/v1/exports/jobs')
       .set('Cookie', admin.cookie)
-      .send({ from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' })
+      .send({ period: 'day', date: '2026-06-01' })
       .expect(403);
     expect(pdf.body).toMatchObject({ code: 'LICENSE_FEATURE_DISABLED' });
 
@@ -331,18 +300,25 @@ describe('Hybrid License (e2e)', () => {
 
     // Engine snapshot deterministically caps to oldest 1 vehicle_gate (cam_1)
     const cappedSnap = await request(app.getHttpServer())
-      .get('/internal/engine/cameras')
+      .get('/internal/engine/cameras?group=default')
       .set('Authorization', `Bearer ${TEST_ENGINE_TOKEN}`)
       .expect(200);
-    const snapCams = cappedSnap.body as Array<{
-      id: string;
-      useCases: Array<{ useCase: string }>;
-    }>;
+    const snapCams = (
+      cappedSnap.body as {
+        cameras: Array<{
+          id: string;
+          useCases: Array<{ useCase: string }>;
+        }>;
+      }
+    ).cameras;
     expect(snapCams.find((c) => c.id === 'cam_1')?.useCases).toHaveLength(1);
     expect(snapCams.find((c) => c.id === 'cam_2')?.useCases).toHaveLength(0);
   });
 
   it('supports 30-day wildcard trial, grace period, expiry read-only, and clock-rollback detection', async () => {
+    await ownerQuery(
+      `UPDATE "LicenseState" SET "lastSeenAt" = '2026-06-05T00:00:00Z'::timestamptz WHERE "id" = 1`,
+    );
     const app = await startApp();
     const licSvc = app.get(LicenseService);
     licSvc.setClock(() => new Date('2026-06-05T00:00:00Z'));
@@ -385,10 +361,10 @@ describe('Hybrid License (e2e)', () => {
       .expect(200);
     expect(graceRes.body).toMatchObject({ status: 'GRACE', active: true });
     const graceSnap = await request(app.getHttpServer())
-      .get('/internal/engine/cameras')
+      .get('/internal/engine/cameras?group=default')
       .set('Authorization', `Bearer ${TEST_ENGINE_TOKEN}`)
       .expect(200);
-    expect(graceSnap.body).toHaveLength(1);
+    expect((graceSnap.body as { cameras: unknown[] }).cameras).toHaveLength(1);
 
     // Move clock past GRACE -> EXPIRED (engine [], read-only still 200)
     licSvc.setClock(() => new Date('2026-07-10T00:00:00Z'));
@@ -398,12 +374,13 @@ describe('Hybrid License (e2e)', () => {
       .expect(200);
     expect(expRes.body).toMatchObject({ status: 'EXPIRED', active: false });
     const expSnap = await request(app.getHttpServer())
-      .get('/internal/engine/cameras')
+      .get('/internal/engine/cameras?group=default')
       .set('Authorization', `Bearer ${TEST_ENGINE_TOKEN}`)
       .expect(200);
-    expect(expSnap.body).toEqual([]);
+    expect((expSnap.body as { cameras: unknown[] }).cameras).toEqual([]);
     await request(app.getHttpServer())
       .get('/api/v1/events')
+      .query({ from: '2026-06-01T00:00:00Z', to: '2026-06-02T00:00:00Z' })
       .set('Cookie', admin.cookie)
       .expect(200);
 
@@ -422,9 +399,9 @@ describe('Hybrid License (e2e)', () => {
       clockTampered: true,
     });
     const tamperSnap = await request(app.getHttpServer())
-      .get('/internal/engine/cameras')
+      .get('/internal/engine/cameras?group=default')
       .set('Authorization', `Bearer ${TEST_ENGINE_TOKEN}`)
       .expect(200);
-    expect(tamperSnap.body).toEqual([]);
+    expect((tamperSnap.body as { cameras: unknown[] }).cameras).toEqual([]);
   });
 });

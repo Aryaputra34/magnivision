@@ -250,6 +250,7 @@ services:
       - MTX_AUTHINTERNALUSERS_0_PASS=${MEDIAMTX_PASSWORD:?set MEDIAMTX_PASSWORD in .env}
       # The address the browser's WebRTC (ICE, UDP 8189) connects to: the one the dashboard is opened at
       - MTX_WEBRTCADDITIONALHOSTS=${MV_SITE_ADDRESS:-localhost}
+      - MTX_WEBRTCLOCALUDPADDRESS=:${MV_WEBRTC_UDP_PORT:-8189}
     volumes:
       - ./mediamtx.yml:/mediamtx.yml:ro
       - ${MV_DATA_DIR:-./data}/recordings:/recordings

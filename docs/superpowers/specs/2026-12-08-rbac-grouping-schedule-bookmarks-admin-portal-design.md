@@ -12,7 +12,7 @@
 | Fase | Poin Meeting | Ringkasan | Status |
 |---|---|---|---|
 | **P2A** *(sudah diterapkan)* | License habis → CCTV live tetap jalan, AI inference berhenti; tambah use case cukup update `.lic`; **`MANAGER` bisa add/update license** | MediaMTX tetap live/rekam; `/internal/engine/cameras` → `[]`; `PUT /api/v1/license` & `machineId` dibuka untuk `MANAGER` & `SUPERADMIN` | Selesai di branch `feat/p2a-hybrid-license` |
-| **P2C** | **Camera Grouping** (*reading list*) + **Per-User Camera & Group RBAC** | `MANAGER` & `SUPERADMIN` dapat membuat group kamera (many-to-many) dan mengatur kamera/group mana yang boleh diakses tiap `USER` | Siap untuk Implementation Plan |
+| **P2C** | **Camera Grouping** + **Per-User Camera & Group RBAC** | `MANAGER` & `SUPERADMIN` dapat membuat group kamera (1 kamera maks 1 group) dan mengatur kamera/group mana yang boleh diakses tiap `USER` | Dalam Eksekusi (`feat/p2c-implementation`) |
 | **P2C** | **Jadwal Inferensi Model** (jam mulai–selesai) | Konfigurasi jam operasional per `CameraUseCase` (pakai `SiteSettings.timeZone`); di luar jam aktif, engine pause slot (0% beban GPU) sementara CCTV tetap direkam | Siap untuk Implementation Plan |
 | **P2C** | **Event Bookmark Pribadi per User** | Tiap user (`USER`+) memiliki daftar bookmark kejadian masing-masing (terpisah dari global `Evidence` / Keep Clip) | Siap untuk Implementation Plan |
 | **P2D** *(Open Discussion)* | **Update data inference untuk POS & export harian/interval** | Memerlukan diskusi lanjutan dengan pihak POS (audit-safe adjustment table vs scheduled summary push) | Pending diskusi detail POS |
@@ -23,22 +23,22 @@
 ## 2. Phase P2C — Camera Grouping & Per-User Camera/Group RBAC
 
 ### 2.1 Konsep & Aturan Bisnis
-- **Camera Grouping (ala *reading list* / playlist):**
+- **Camera Grouping (one-to-many — 1 kamera maksimal di 1 group):**
   - `MANAGER` dan `SUPERADMIN` dapat membuat, mengubah, dan menghapus `CameraGroup` (misal `"Gerbang Utama"`, `"Area Resto Lt 1"`, `"Shift Malam"`).
-  - Relasi **many-to-many**: 1 kamera dapat dimasukkan ke lebih dari 1 group sekaligus.
-- **Per-User Access Control (`USER` role scoping):**
+  - Relasi **one-to-many** melalui kolom `Camera.groupId` (`null` jika belum masuk group). Memasukkan kamera yang sudah berada di group lain lewat `PUT /api/v1/camera-groups/:id/cameras` **otomatis memindahkan** kamera tersebut ke group baru.
+- **Per-User Access Control (`USER` role scoping — Model B strict):**
   - `SUPERADMIN` dan `MANAGER` selalu memiliki akses ke **semua kamera dan semua group**.
-  - Untuk akun `USER`, `MANAGER` dan `SUPERADMIN` dapat men-assign:
-    1. **Kamera spesifik** (`UserCameraAccess`), dan/atau
-    2. **Group kamera** (`UserCameraGroupAccess`), dan/atau
-    3. Flag opsional `User.allCamerasAccess` (default `false` untuk user baru; bila `true`, user dapat melihat semua kamera tanpa perlu centang satu per satu).
+  - Untuk akun `USER`, `MANAGER` dan `SUPERADMIN` dapat mengatur:
+    1. Flag `User.allCamerasAccess` (default **`true`** untuk user baru maupun lama; bila `true`, user melihat semua kamera dan semua group).
+    2. **Kamera spesifik** (`UserCameraAccess`) — satu-satunya penentu izin akses kamera saat `allCamerasAccess = false` (jika kosong = **0 kamera**).
+    3. **Group kamera** (`UserCameraGroupAccess`) — menentukan group mana yang tampil di `GET /api/v1/camera-groups` saat `allCamerasAccess = false`; daftar `cameraIds` pada tiap group otomatis disaring menjadi `isi_group ∩ allowedCameraIds`.
   - **Hak akses efektif `USER`:**
     ```text
     allowedCameraIds = User.allCamerasAccess
       ? ALL_CAMERAS
-      : union(UserCameraAccess.cameraId, CameraGroupMember.cameraId for groupId in UserCameraGroupAccess)
+      : UserCameraAccess.cameraId
     ```
-  - **API Token (`ApiToken`):** jika `role === 'USER'`, mewarisi `allowedCameraIds` dari `createdBy` atau mendukung scope kamera eksplisit (diputuskan saat plan P2C; default aman: scope mengikuti user pembuat token).
+  - **API Token (`ApiToken`):** dibuka untuk **`MANAGER`+** (dengan guard tidak boleh menyentuh token `SUPERADMIN`). Token (termasuk `role === 'USER'`) memiliki akses semua kamera untuk integrasi eksternal site-wide.
 
 ### 2.2 Skema Database (`apps/api/prisma/schema.prisma`)
 ```prisma
@@ -49,19 +49,8 @@ model CameraGroup {
   createdById String?                 @db.Uuid
   createdAt   DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime                @updatedAt @db.Timestamptz(3)
-  members     CameraGroupMember[]
+  cameras     Camera[]
   userAccess  UserCameraGroupAccess[]
-}
-
-model CameraGroupMember {
-  groupId   String      @db.Uuid
-  group     CameraGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  cameraId  String
-  camera    Camera      @relation(fields: [cameraId], references: [id], onDelete: Cascade)
-  createdAt DateTime    @default(now()) @db.Timestamptz(3)
-
-  @@id([groupId, cameraId])
-  @@index([cameraId])
 }
 
 model UserCameraAccess {
@@ -86,7 +75,7 @@ model UserCameraGroupAccess {
   @@index([groupId])
 }
 ```
-*(Tambahkan `allCamerasAccess Boolean @default(false)` pada model `User`; migrasi data existing `USER` dapat mempertahankan `allCamerasAccess = true` agar user lama tidak tiba-tiba kehilangan tampilan saat upgrade).*
+*(Tambahkan `allCamerasAccess Boolean @default(true)` pada model `User` dan `groupId String? @db.Uuid` + relasi `group CameraGroup?` (`onDelete: SetNull`) pada model `Camera`).*
 
 ### 2.3 Enforcement Terpusat (`CameraAccessService`)
 Seluruh endpoint operasional wajib menyaring berdasarkan `allowedCameraIds(actor)`:

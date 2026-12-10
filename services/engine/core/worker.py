@@ -45,6 +45,7 @@ from core.camera_config import CameraConfig, UseCaseConfig
 from core.event_stream import EventStream
 from core.messages import event_message
 from core.model_pool import ModelPool
+from core.schedule import is_schedule_active
 from core.settings import SettingsError, parse_settings
 from core.snapshot_store import SnapshotStore
 from core.stream_manager import StreamManager, mask_url
@@ -57,6 +58,7 @@ REASON_MAX = 500  # characters, for config_error and the config_rejected reason
 SAME_FRAME_WAIT_S = 0.01  # the stream has no new frame yet
 ERROR_WAIT_S = 1.0  # per-slot backoff after a pipeline exception
 IDLE_WAIT_S = 0.5  # no active pipeline or no stream yet; a queued change or stop() wakes the thread at once
+SCHEDULE_CHECK_S = 1.0  # how often the worker thread re-evaluates per-slot inference schedules
 THROTTLE_JITTER_S = 0.005  # tolerance for timer jitter on throttled slots
 STREAM_RETRY_MIN_S, STREAM_RETRY_MAX_S = 2.0, 30.0  # a stream that cannot be started is tried again
 
@@ -82,7 +84,8 @@ class _PipelineSlot:
         self.pipeline: BasePipeline | None = None
         self.detector: Any = None  # worker thread: the handle the pipeline holds
         self.installed_key: tuple | None = None  # (model_path, imgsz) of `detector`
-        self.state = "starting"  # starting | running | error | stopped
+        self.state = "starting"  # starting | running | error | scheduled_off | stopped
+        self.scheduled_off = False
         self.applied_config: UseCaseConfig | None = None
         self.applied_version: int | None = None
         self.config_error: str | None = None
@@ -188,6 +191,8 @@ class CameraWorker:
         self._stream_gen = 0
         self._stream_wanted = False  # at least one slot pipeline exists, so a stream was requested
         self._stream = None  # worker thread
+        self._schedule_dirty = False  # set by update() when schedule or time_zone changes
+        self._next_schedule_check = 0.0  # monotonic timestamp for next schedule check
         self._stopping = False
         self._stop_requested = False
         self._stop_event = threading.Event()  # set by stop() and at cleanup: ends the helpers' retry waits
@@ -230,10 +235,16 @@ class CameraWorker:
                 if self._thread is not None or self._stopping:
                     return
                 self.started_at = self._clock()
+                now = self.started_at
                 for uc_cfg in self.config.use_cases:
                     slot = _PipelineSlot(uc_cfg, rejected=self._initial_rejected.get(uc_cfg.use_case))
                     self.slots[uc_cfg.use_case] = slot
-                    initial_slots.append((slot, uc_cfg))
+                    if is_schedule_active(uc_cfg.schedule, now, self.config.time_zone):
+                        initial_slots.append((slot, uc_cfg))
+                    else:
+                        slot.scheduled_off = True
+                        slot.state = "scheduled_off"
+                self._refresh_camera_state_locked()
                 thread = threading.Thread(target=self._run, name=f"cam-{self.id}", daemon=True)
                 thread.start()  # recorded once started, under the lock: stop() only ever joins a started thread
                 self._thread = thread
@@ -281,31 +292,48 @@ class CameraWorker:
                             self._queue.append(_SlotRemove(slot))
                             wake = True
 
-                    # 2. Added use cases: create new slot and request settings/model
+                    # 2. Added use cases: create new slot and request settings/model if schedule is active
+                    now = self._clock()
                     for uc_id in new_ucs.keys() - old_ucs.keys():
                         uc_cfg = new_ucs[uc_id]
                         slot = _PipelineSlot(uc_cfg)
                         self.slots[uc_id] = slot
-                        to_request.append((slot, uc_cfg))
+                        if is_schedule_active(uc_cfg.schedule, now, config.time_zone):
+                            to_request.append((slot, uc_cfg))
+                        else:
+                            slot.scheduled_off = True
+                            slot.state = "scheduled_off"
 
-                    # 3. Retained use cases: update target_fps, retry failed loads, or request new settings/model
+                    # 3. Retained use cases: update target_fps, schedule, retry failed loads, or request new settings/model
+                    tz_changed = config.time_zone != old.time_zone
+                    if tz_changed:
+                        self._schedule_dirty = True
+                        wake = True
                     for uc_id in old_ucs.keys() & new_ucs.keys():
                         old_uc, new_uc = old_ucs[uc_id], new_ucs[uc_id]
                         slot = self.slots.get(uc_id)
                         if slot is None:
                             slot = _PipelineSlot(new_uc)
                             self.slots[uc_id] = slot
-                            to_request.append((slot, new_uc))
+                            if is_schedule_active(new_uc.schedule, now, config.time_zone):
+                                to_request.append((slot, new_uc))
+                            else:
+                                slot.scheduled_off = True
+                                slot.state = "scheduled_off"
                             continue
                         if new_uc == old_uc:
-                            if new_uc.version in slot.load_failed and slot.settled_gen == slot.settings_gen:
+                            if (not slot.scheduled_off and new_uc.version in slot.load_failed
+                                    and slot.settled_gen == slot.settings_gen):
                                 slot.load_failed.discard(new_uc.version)
                                 to_request.append((slot, new_uc))
                             continue
                         slot.config = new_uc
+                        if new_uc.schedule != old_uc.schedule:
+                            self._schedule_dirty = True
+                            wake = True
                         if new_uc.target_fps != old_uc.target_fps:
                             slot.next_run_at = 0.0  # apply new throttle pace immediately on next frame
-                        if _uc_settings_of(new_uc) != _uc_settings_of(old_uc):
+                        if not slot.scheduled_off and _uc_settings_of(new_uc) != _uc_settings_of(old_uc):
                             to_request.append((slot, new_uc))
 
                     # 4. Identity change (name / nxCameraId)
@@ -565,11 +593,16 @@ class CameraWorker:
         if not active:
             self.state = "starting"
             return
+        if all(s.state == "scheduled_off" for s in active):
+            self.state = "scheduled_off"
+            self.fps = 0.0
+            return
         if any(s.state == "running" for s in active):
             self.state = "running"
             return
-        if all(s.state == "error" and (s.failing or (s.pipeline is None and s.settled_gen == s.settings_gen))
-               for s in active):
+        non_off = [s for s in active if s.state != "scheduled_off"]
+        if non_off and all(s.state == "error" and (s.failing or (s.pipeline is None and s.settled_gen == s.settings_gen))
+                           for s in non_off):
             self.state = "error"
             return
         self.state = "starting"
@@ -591,9 +624,16 @@ class CameraWorker:
             self._apply_queued()
             if self._stopping:
                 break
+            mono_check = self._monotonic()
+            if self._schedule_dirty or mono_check >= self._next_schedule_check:
+                self._sync_schedules()
+                self._next_schedule_check = mono_check + SCHEDULE_CHECK_S
+            if self._stopping:
+                break
             stream = self._stream
             with self._lock:
-                runnable = [s for s in self.slots.values() if not s.removed and s.pipeline is not None]
+                runnable = [s for s in self.slots.values()
+                            if not s.removed and not s.scheduled_off and s.pipeline is not None]
                 effective_stream_fps = self.config.effective_stream_fps
             if stream is None or not runnable:
                 self._wake.wait(IDLE_WAIT_S)
@@ -768,8 +808,60 @@ class CameraWorker:
             self._apply_stream_stop()
         logger.info("[%s/%s] Slot removed", self.id, slot.use_case)
 
+    def _sync_schedules(self) -> None:
+        """Worker thread: enforces per-slot inference schedules, releasing detectors on scheduled_off
+        and pausing RTSP decode when all slots on the camera are scheduled_off."""
+        now = self._clock()
+        to_shutdown: list[tuple[str, BasePipeline | None, Any]] = []
+        to_start: list[tuple[_PipelineSlot, UseCaseConfig]] = []
+        stop_stream_now = False
+
+        with self._lock:
+            self._schedule_dirty = False
+            if self._stopping:
+                return
+            time_zone = self.config.time_zone
+            active_slots = [s for s in self.slots.values() if not s.removed]
+            for slot in active_slots:
+                active = is_schedule_active(slot.config.schedule, now, time_zone)
+                if not active and not slot.scheduled_off:
+                    slot.scheduled_off = True
+                    slot.settings_gen += 1  # cancels any in-flight loader for this slot
+                    slot.state = "scheduled_off"
+                    slot.fps = 0.0
+                    slot.failing = False
+                    pipeline, detector = slot.pipeline, slot.detector
+                    slot.pipeline = slot.detector = slot.installed_key = None
+                    to_shutdown.append((slot.use_case, pipeline, detector))
+                elif active and slot.scheduled_off:
+                    slot.scheduled_off = False
+                    slot.state = "starting"
+                    slot.next_run_at = 0.0
+                    to_start.append((slot, slot.config))
+
+            all_off = bool(active_slots) and all(s.scheduled_off for s in active_slots)
+            if all_off and (self._stream_wanted or self._stream is not None):
+                self._stream_wanted = False
+                self._stream_gen += 1
+                stop_stream_now = True
+            self._refresh_camera_state_locked()
+
+        for uc_id, pipeline, detector in to_shutdown:
+            if pipeline is not None:
+                self._shutdown_pipeline(pipeline, "scheduled_off")
+            self._release(detector)
+            logger.info("[%s/%s] Entered scheduled_off (detector released)", self.id, uc_id)
+
+        if stop_stream_now:
+            self._apply_stream_stop()
+            logger.info("[%s] All slots scheduled_off: RTSP decode paused", self.id)
+
+        for slot, uc_cfg in to_start:
+            logger.info("[%s/%s] Schedule active: starting slot", self.id, uc_cfg.use_case)
+            self._request_slot_settings(slot, uc_cfg)
+
     def _apply_slot_settings(self, change: _SlotSettings) -> None:
-        if not self._is_slot_current(change):
+        if not self._is_slot_current(change) or change.slot.scheduled_off:
             self._release(change.detector)
             return
         if change.detector is None and self._needs_detector(change):
@@ -811,7 +903,7 @@ class CameraWorker:
             return
         start = None
         with self._lock:
-            if self._stopping or slot.removed or change.gen != slot.settings_gen:
+            if self._stopping or slot.removed or slot.scheduled_off or change.gen != slot.settings_gen:
                 obsolete = True
             else:
                 obsolete = False

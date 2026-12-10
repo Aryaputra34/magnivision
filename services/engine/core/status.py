@@ -108,14 +108,19 @@ class StatusPublisher(threading.Thread):
         if w.state == "stopped":  # the supervisor deletes its key
             return
         last_frame_at = w.last_frame_at
-        anchor = w.started_at if last_frame_at is None else max(last_frame_at, w.started_at)
-        expire_at = anchor + STATUS_TTL_S
-        if expire_at <= now:
-            self._published[w.id] = _signature(w)  # nothing to write; don't retry before something changes
-            return
         state = w.state
-        if state == "running" and last_frame_at is not None and now - last_frame_at > RECONNECTING_AFTER_S:
-            state = "reconnecting"
+        if state == "scheduled_off":
+            # All slots are intentionally paused outside their schedule: keep the status key alive
+            # so the API does not record false camera_offline intervals.
+            expire_at = now + STATUS_TTL_S
+        else:
+            anchor = w.started_at if last_frame_at is None else max(last_frame_at, w.started_at)
+            expire_at = anchor + STATUS_TTL_S
+            if expire_at <= now:
+                self._published[w.id] = _signature(w)  # nothing to write; don't retry before something changes
+                return
+            if state == "running" and last_frame_at is not None and now - last_frame_at > RECONNECTING_AFTER_S:
+                state = "reconnecting"
         use_cases = {}
         for uc_id, slot in sorted(_slots_of(w).items()):
             slot_state = "reconnecting" if (state == "reconnecting" and slot.state == "running") else slot.state

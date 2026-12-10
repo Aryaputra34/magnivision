@@ -22,6 +22,7 @@ dependencies = [
     "onnxruntime>=1.18; sys_platform != 'linux'",
     "onnxruntime-gpu>=1.18; sys_platform == 'linux'",
     "redis>=5.0",
+    "tzdata>=2024.1",
     # declared so Ultralytics never pip-installs it at runtime (the ONNX export simplifies the graph with it)
     "onnxslim>=0.1.98",
 ]

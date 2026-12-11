@@ -55,7 +55,8 @@ host: minMatch, machineId, productUuid, gpus      (absent ones omitted; gpus sor
 - matched kinds = (machineId equal) + (productUuid equal) + (any GPU in common);
   `matched < minMatch` → status `MACHINE_MISMATCH`, reason `host_mismatch`;
 - `siteId` given and different from the payload → status `INVALID`, reason `site_mismatch`
-  (the API does not pass a `siteId` yet: `MV_SITE_ID` is not part of its environment);
+  (the API passes its `MV_SITE_ID`; when that variable is unset or empty the check is skipped. `install.sh`
+  does not write `MV_SITE_ID` yet, so release installs skip it until the site activation flow sets it);
 - everything else (signature, expiry, grace, clock rollback) as in v1. v1 payloads ignore `hostIds` and
   `siteId`.
 

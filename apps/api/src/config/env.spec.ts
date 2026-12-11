@@ -46,6 +46,7 @@ describe('loadEnv', () => {
       WEBHOOK_ALLOW_LOOPBACK: false,
       LICENSE_FILE: '/data/license/license.lic',
       MACHINE_ID_FILE: '/run/mv-machine/machine-id',
+      HOST_IDS_FILE: '/run/mv-machine/host-ids.json',
       LICENSE_MODE: 'dev',
     });
   });
@@ -67,6 +68,7 @@ describe('loadEnv', () => {
       MEDIAMTX_PLAYBACK_URL: 'http://mediamtx:9996',
       LICENSE_FILE: '/srv/license/site.lic',
       MACHINE_ID_FILE: '/run/custom/machine-id',
+      HOST_IDS_FILE: '/run/custom/host-ids.json',
       LICENSE_MODE: 'prod',
     });
     expect(env).toMatchObject({
@@ -84,6 +86,7 @@ describe('loadEnv', () => {
       MEDIAMTX_PLAYBACK_URL: 'http://mediamtx:9996',
       LICENSE_FILE: '/srv/license/site.lic',
       MACHINE_ID_FILE: '/run/custom/machine-id',
+      HOST_IDS_FILE: '/run/custom/host-ids.json',
       LICENSE_MODE: 'prod',
     });
   });

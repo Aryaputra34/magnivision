@@ -552,6 +552,14 @@ MANAGER and SUPERADMIN sockets are in `managers`: a USER never receives it.
 
 ## 14. Changelog
 
+### Unreleased (license format v2)
+
+- `GET /api/v1/license` as `MANAGER` or `SUPERADMIN` also returns `hostIds` (optional, `null` when the
+  server has no `host-ids.json`): `{ v: 2, machineId?, productUuid?, gpus? }`, each a SHA-256 hex. Show it
+  next to `machineId` with a copy button; MAGNET Operations needs it to issue a v2 license.
+- New `reason` values: `host_mismatch` (status `MACHINE_MISMATCH`, v2 license for another host) and
+  `site_mismatch` (status `INVALID`, v2 license issued for another site). See `docs/license-v2.md`.
+
 ### v0.11 (Phase P2C — Camera Grouping & Per-User RBAC, Inference Scheduling, Personal Event Bookmarks)
 
 - **Camera Grouping (1 camera in at most 1 group) & Per-User RBAC (Model B strict):**

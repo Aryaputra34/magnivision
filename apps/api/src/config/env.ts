@@ -54,6 +54,8 @@ export type Env = Readonly<{
   LICENSE_FILE: string;
   /** Path to the host machine-id hash written by the machine-id-init container. */
   MACHINE_ID_FILE: string;
+  /** Path to the v2 host IDs (host-ids.json) written by the machine-id-init container. */
+  HOST_IDS_FILE: string;
   /** Active license keyring mode; production Docker builds always lock this to 'prod'. */
   LICENSE_MODE: LicenseMode;
 }>;
@@ -254,6 +256,12 @@ export function loadEnv(source: Source = process.env): Env {
       text,
       'a file path',
       '/run/mv-machine/machine-id',
+    ),
+    HOST_IDS_FILE: read(
+      'HOST_IDS_FILE',
+      text,
+      'a file path',
+      '/run/mv-machine/host-ids.json',
     ),
     LICENSE_MODE:
       BUILD_MODE === 'prod'

@@ -63,7 +63,8 @@ services:
         condition: service_healthy
 
   # One-shot (Linux servers): hashes read-only host identity files (including 0400 DMI product_uuid)
-  # as root and writes the SHA-256 machineId into a shared volume so the non-root `api` (uid 1000) can read it.
+  # as root and writes the SHA-256 machineId (v1) and host-ids.json (v2: machine-id, product_uuid,
+  # NVIDIA GPU UUIDs hashed one by one) into a shared volume so the non-root `api` (uid 1000) can read them.
   machine-id-init:
     profiles: ["engine", "host-id"]
     image: magnivision-api:${MV_VERSION:-dev}
@@ -76,6 +77,8 @@ services:
         "write-machine-id",
         "--out",
         "/run/mv-machine/machine-id",
+        "--host-ids-out",
+        "/run/mv-machine/host-ids.json",
         "--machine-id-path",
         "/host/machine-id",
         "--product-uuid-path",
@@ -84,6 +87,7 @@ services:
     volumes:
       - /etc/machine-id:/host/machine-id:ro
       - /sys/class/dmi/id:/host/dmi:ro
+      - /proc/driver:/host/proc-driver:ro # NVIDIA GPU UUIDs; absent without the NVIDIA driver
       - machine_id:/run/mv-machine
 
   api:
@@ -111,6 +115,7 @@ services:
       WEBHOOK_ALLOW_PRIVATE_LAN: ${MV_WEBHOOK_ALLOW_PRIVATE_LAN:-false}
       LICENSE_FILE: /data/license/license.lic
       MACHINE_ID_FILE: /run/mv-machine/machine-id
+      HOST_IDS_FILE: /run/mv-machine/host-ids.json
       LICENSE_MODE: ${MV_LICENSE_MODE:-dev} # ignored in production Docker builds (MV_LICENSE_BUILD=prod)
       JOBS: "on" # offline check, pins, retention, disk and PDF jobs; "off" on a second API replica
     volumes:

@@ -5,8 +5,9 @@ import {
   DEV_KID,
   DEV_PRIVATE_KEY_PEM,
   encodeLicense,
+  hashHostComponent,
   hashMachineFingerprint,
-  type LicensePayload,
+  type LicensePayloadV1,
 } from '@magnivision/license';
 import type Redis from 'ioredis';
 import type { Actor } from '../auth/actor';
@@ -28,7 +29,9 @@ const ADMIN: Actor = {
   role: 'SUPERADMIN',
 };
 
-function makePayload(overrides: Partial<LicensePayload> = {}): LicensePayload {
+function makePayload(
+  overrides: Partial<LicensePayloadV1> = {},
+): LicensePayloadV1 {
   return {
     schemaVersion: 1,
     kid: DEV_KID,
@@ -54,11 +57,13 @@ describe('LicenseService', () => {
   let dir: string;
   let licenseFile: string;
   let machineIdFile: string;
+  let hostIdsFile: string;
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'mv-lic-svc-'));
     licenseFile = join(dir, 'license.lic');
     machineIdFile = join(dir, 'machine-id');
+    hostIdsFile = join(dir, 'host-ids.json');
     writeFileSync(machineIdFile, `${MACHINE_A}\n`);
   });
 
@@ -76,6 +81,7 @@ describe('LicenseService', () => {
     const env = {
       LICENSE_FILE: licenseFile,
       MACHINE_ID_FILE: machineIdFile,
+      HOST_IDS_FILE: hostIdsFile,
       LICENSE_MODE: mode,
     } as Env;
 
@@ -186,6 +192,58 @@ describe('LicenseService', () => {
     const userView = await service.getView('USER');
     expect(userView.machineId).toBeUndefined();
     expect(userView.licenseId).toBeUndefined();
+  });
+
+  it('installs a v2 host-bound license with 2 of 3 host components and shows hostIds to MANAGER+', async () => {
+    const hostIds = {
+      v: 2 as const,
+      machineId: hashHostComponent('machine-id', 'reinstalled-os'),
+      productUuid: hashHostComponent('product-uuid', 'uuid-board-1'),
+      gpus: [hashHostComponent('gpu', 'gpu-card-1')],
+    };
+    writeFileSync(hostIdsFile, `${JSON.stringify(hostIds)}\n`);
+    const { service } = buildService({ mode: 'dev' });
+    const v1 = makePayload();
+    const v2 = {
+      schemaVersion: 2 as const,
+      kid: v1.kid,
+      type: v1.type,
+      licenseId: v1.licenseId,
+      customer: v1.customer,
+      siteId: 'test-site',
+      host: {
+        minMatch: 2,
+        machineId: hashHostComponent('machine-id', 'original-os'),
+        productUuid: hostIds.productUuid,
+        gpus: hostIds.gpus,
+      },
+      issuedAt: v1.issuedAt,
+      expiresAt: v1.expiresAt,
+      graceDays: v1.graceDays,
+      maxCameras: v1.maxCameras,
+      maxUseCasesPerCamera: v1.maxUseCasesPerCamera,
+      useCases: v1.useCases,
+      features: v1.features,
+    };
+
+    const { view } = await service.install(
+      encodeLicense(v2, DEV_PRIVATE_KEY_PEM),
+      ADMIN,
+    );
+    expect(view.status).toBe('ACTIVE');
+    expect(view.hostIds).toEqual(hostIds);
+    expect((await service.getView('USER')).hostIds).toBeUndefined();
+
+    const moved = encodeLicense(
+      {
+        ...v2,
+        host: { ...v2.host, gpus: [hashHostComponent('gpu', 'other-card')] },
+      },
+      DEV_PRIVATE_KEY_PEM,
+    );
+    await expect(service.install(moved, ADMIN)).rejects.toThrow(
+      /MACHINE_MISMATCH: host_mismatch/,
+    );
   });
 
   it('rejects tampered or mismatched license uploads without writing LICENSE_FILE', async () => {

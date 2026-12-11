@@ -7448,6 +7448,35 @@
           "useCases"
         ]
       },
+      "LicenseHostIdsDto": {
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "number",
+            "enum": [
+              2
+            ]
+          },
+          "machineId": {
+            "type": "string",
+            "description": "sha256 of /etc/machine-id"
+          },
+          "productUuid": {
+            "type": "string",
+            "description": "sha256 of DMI product_uuid"
+          },
+          "gpus": {
+            "description": "sha256 of each NVIDIA GPU UUID, sorted",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "v"
+        ]
+      },
       "LicenseViewDto": {
         "type": "object",
         "properties": {
@@ -7546,6 +7575,15 @@
           },
           "machineId": {
             "type": "string"
+          },
+          "hostIds": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LicenseHostIdsDto"
+              }
+            ]
           },
           "licenseId": {
             "type": "string",

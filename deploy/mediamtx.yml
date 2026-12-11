@@ -57,17 +57,17 @@ pathDefaults:
 # in the web UI as RTSP with rtsp://127.0.0.1:8554/feed_<name>: it then goes through a mv_ path like a real one.
 paths:
   feed_cashier:
-    runOnInit: ffmpeg -re -stream_loop -1 -i "D:/WORK/video_demo/vlc-record-2026-10-02-19h41m49s-kasir.mp4-.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_cashier
+    runOnInit: ffmpeg -re -stream_loop -1 -i "C:\Users\bd9\Documents\Work\video_tsi\vlc-record-2026-10-02-19h41m49s-kasir.webrtc.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_cashier
     runOnInitRestart: yes
 
   feed_restaurant:
-    runOnInit: ffmpeg -re -stream_loop -1 -i "D:/WORK/video_demo/vlc-record-2026-10-02-19h46m00s-restoran.mp4-.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_restaurant
+    runOnInit: ffmpeg -re -stream_loop -1 -i "C:\Users\bd9\Documents\Work\video_tsi\vlc-record-2026-10-02-19h46m00s-restoran.webrtc.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_restaurant
     runOnInitRestart: yes
 
   feed_gate:
-    runOnInit: ffmpeg -re -stream_loop -1 -i "D:/WORK/video_demo/vlc-record-2026-10-02-19h48m37s-gateway_kendaraan.mp4-.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_gate
+    runOnInit: ffmpeg -re -stream_loop -1 -i "C:\Users\bd9\Documents\Work\video_tsi\vlc-record-2026-10-02-19h48m37s-gateway_kendaraan.webrtc.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_gate
     runOnInitRestart: yes
 
   feed_horse:
-    runOnInit: ffmpeg -re -stream_loop -1 -i "D:/WORK/video_demo/vlc-record-2026-09-30-14h55m15s-horse_riding.mp4-.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_horse
+    runOnInit: ffmpeg -re -stream_loop -1 -i "c:\Users\bd9\Documents\Work\video_tsi\vlc-record-2026-09-30-14h55m15s-horse_riding.webrtc.mp4" -c copy -an -rtsp_transport tcp -f rtsp rtsp://127.0.0.1:8554/feed_horse
     runOnInitRestart: yes

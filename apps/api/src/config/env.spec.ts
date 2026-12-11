@@ -212,3 +212,18 @@ describe('loadEnv', () => {
     expect(message).not.toMatch(/secret/);
   });
 });
+
+describe('MV_SITE_ID (license v2 siteId check)', () => {
+  it('is optional and read as the portal site code', () => {
+    expect(loadEnv(required).MV_SITE_ID).toBeUndefined();
+    expect(
+      loadEnv({ ...required, MV_SITE_ID: 'taman-safari' }).MV_SITE_ID,
+    ).toBe('taman-safari');
+  });
+
+  it('refuses a value that is not a site code', () => {
+    expect(() => loadEnv({ ...required, MV_SITE_ID: 'Taman Safari' })).toThrow(
+      /MV_SITE_ID/,
+    );
+  });
+});

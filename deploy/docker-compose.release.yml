@@ -107,6 +107,8 @@ services:
       LICENSE_FILE: /data/license/license.lic
       MACHINE_ID_FILE: /run/mv-machine/machine-id
       HOST_IDS_FILE: /run/mv-machine/host-ids.json
+      # portal site code; v2 licenses for another site are refused (site_mismatch)
+      MV_SITE_ID: ${MV_SITE_ID:-}
       JOBS: "on"
     volumes:
       - ${MV_DATA_DIR:-./data}/license:/data/license

@@ -116,6 +116,8 @@ services:
       LICENSE_FILE: /data/license/license.lic
       MACHINE_ID_FILE: /run/mv-machine/machine-id
       HOST_IDS_FILE: /run/mv-machine/host-ids.json
+      # portal site code; v2 licenses for another site are refused (site_mismatch)
+      MV_SITE_ID: ${MV_SITE_ID:-}
       LICENSE_MODE: ${MV_LICENSE_MODE:-dev} # ignored in production Docker builds (MV_LICENSE_BUILD=prod)
       JOBS: "on" # offline check, pins, retention, disk and PDF jobs; "off" on a second API replica
     volumes:

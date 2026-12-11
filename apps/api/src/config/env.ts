@@ -56,6 +56,11 @@ export type Env = Readonly<{
   MACHINE_ID_FILE: string;
   /** Path to the v2 host IDs (host-ids.json) written by the machine-id-init container. */
   HOST_IDS_FILE: string;
+  /**
+   * Portal site code (MV_SITE_ID, written by install.sh). When set, a v2 license whose `siteId`
+   * differs is INVALID (`site_mismatch`); unset: the check is skipped.
+   */
+  MV_SITE_ID: string | undefined;
   /** Active license keyring mode; production Docker builds always lock this to 'prod'. */
   LICENSE_MODE: LicenseMode;
 }>;
@@ -263,6 +268,13 @@ export function loadEnv(source: Source = process.env): Env {
       'a file path',
       '/run/mv-machine/host-ids.json',
     ),
+    MV_SITE_ID: source.MV_SITE_ID
+      ? read(
+          'MV_SITE_ID',
+          (v) => (/^[a-z0-9][a-z0-9-]{1,62}$/.test(v) ? v : undefined),
+          'a site code ([a-z0-9-], 2-63 chars, starting with a letter or digit)',
+        )
+      : undefined,
     LICENSE_MODE:
       BUILD_MODE === 'prod'
         ? 'prod'

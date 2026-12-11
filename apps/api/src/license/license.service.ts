@@ -129,6 +129,7 @@ export class LicenseService implements OnModuleInit {
       keyring: getKeyring(this.env.LICENSE_MODE),
       machineId: this.machineId.getMachineId(),
       hostIds: this.machineId.getHostIds(),
+      siteId: this.env.MV_SITE_ID,
       now: this.clock(),
       lastSeenAt: this.dbState.lastSeenAt,
     });
@@ -357,6 +358,7 @@ export class LicenseService implements OnModuleInit {
       keyring: getKeyring(this.env.LICENSE_MODE),
       machineId: this.machineId.getMachineId(),
       hostIds: this.machineId.getHostIds(),
+      siteId: this.env.MV_SITE_ID,
       now,
       lastSeenAt: this.dbState.lastSeenAt,
     });

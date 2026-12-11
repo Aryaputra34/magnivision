@@ -32,6 +32,7 @@ AI video analytics platform: a Python vision engine watches site cameras (cashie
 | Backend (API, Postgres, Redis) | `cd deploy && docker compose up -d --build postgres redis api-migrate api` | [Backend in the quickstart](docs/10_LOCAL_QUICKSTART.md#backend-api-postgres-redis) |
 | Tests | `cd services/engine && uv run pytest`, `cd apps/api && npm test`, `cd packages/contracts && npm test`, `uvx --from "pytest>=8.3" --with pyyaml --with jsonschema --with requests pytest tools/tests` | |
 | Deploy on a server | `cd deploy && docker compose up -d --build` (GPU server only) | [deploy/README.md](deploy/README.md) |
+| Release a version | `git tag -a v0.13.0 -m "..."` in magnivision-fe, then here, and `git push origin v0.13.0` | [docs/11_RELEASE_AND_VERSIONING.md](docs/11_RELEASE_AND_VERSIONING.md) |
 
 Needs [uv](https://docs.astral.sh/uv/) and [git-lfs](https://git-lfs.com/) (the sample video is stored in LFS).
 
@@ -47,4 +48,5 @@ Needs [uv](https://docs.astral.sh/uv/) and [git-lfs](https://git-lfs.com/) (the 
 8. **[08_TESTING_GUIDE.md](docs/08_TESTING_GUIDE.md)**: testing every use case with recorded video and the web dashboard.
 9. **[09_MEDIAMTX_SETUP_AND_TESTING_GUIDE.md](docs/09_MEDIAMTX_SETUP_AND_TESTING_GUIDE.md)**: MediaMTX recording, RTSP proxy and clip playback.
 10. **[10_LOCAL_QUICKSTART.md](docs/10_LOCAL_QUICKSTART.md)**: run MediaMTX, the engine and the dashboard on a dev laptop.
-11. **[architecture_best_practice_recommendation.md](docs/architecture_best_practice_recommendation.md)**: the prototype-era Nx vs. Python comparison (historical).
+11. **[11_RELEASE_AND_VERSIONING.md](docs/11_RELEASE_AND_VERSIONING.md)**: version numbers (`vX.Y.Z`, `contract-vX.Y`, `models-vN`), tagging a release, release candidates.
+12. **[architecture_best_practice_recommendation.md](docs/architecture_best_practice_recommendation.md)**: the prototype-era Nx vs. Python comparison (historical).

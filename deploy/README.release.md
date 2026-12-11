@@ -76,9 +76,12 @@ Additional flags: `--non-interactive`, `--http-port`, `--https-port`, `--webrtc-
 
 1. Retrieve this server's hardware fingerprint:
    ```bash
-   sudo mvctl machine-id
+   sudo mvctl host-ids     # v2 licenses: {"v":2,"machineId":…,"productUuid":…,"gpus":[…]}
+   sudo mvctl machine-id   # v1 licenses: one SHA-256 machineId
    ```
-2. Send the `machineId` to MAGNET Operations to issue a signed `.lic` file.
+2. Send the host IDs (or, for a v1 license, the `machineId`) and the site id to MAGNET Operations to
+   issue a signed `.lic` file. A v2 license survives an OS reinstall or a GPU swap as long as enough
+   components still match (see `docs/license-v2.md`).
 3. Open the dashboard, log in as `MANAGER` or `SUPERADMIN`, go to **Settings → License**, and upload/paste the `.lic` token.
    *(Generic AI models ~227 MB are already synced into `${MV_DATA_DIR}/models` during installation; client-specific custom models can be placed in `${MV_DATA_DIR}/models` with ownership `1000:1000` and are never deleted by updates.)*
 
@@ -100,7 +103,8 @@ Run all commands with `sudo` (required to read root-only `0600` `.env` secrets):
 | `sudo mvctl status` | Show dashboard URL, active version, registry, profiles, and container status |
 | `sudo mvctl doctor` | Inspect disk usage, NVIDIA GPU status, container states, and API `/api/health` |
 | `sudo mvctl logs [service]` | Follow container logs (`--tail=100`), e.g. `sudo mvctl logs api` |
-| `sudo mvctl machine-id` | Print this server's SHA-256 hardware `machineId` |
+| `sudo mvctl machine-id` | Print this server's SHA-256 hardware `machineId` (v1 licenses) |
+| `sudo mvctl host-ids` | Print this server's v2 host IDs JSON (v2 licenses) |
 | `sudo mvctl backup [label]` | Save PostgreSQL `pg_dump`, `.env.bak`, and `version.txt` under `${MV_DATA_DIR}/backups/` |
 | `sudo mvctl update <vX.Y.Z>` | Auto-backup DB → pull images & generic models → migrate → restart → verify health |
 | `sudo mvctl rollback [vX.Y.Z]` | Revert to the previous version (add `--with-db <backup-dir>` to also restore `db.dump`) |

@@ -128,6 +128,8 @@ export class LicenseService implements OnModuleInit {
       raw,
       keyring: getKeyring(this.env.LICENSE_MODE),
       machineId: this.machineId.getMachineId(),
+      hostIds: this.machineId.getHostIds(),
+      siteId: this.env.MV_SITE_ID,
       now: this.clock(),
       lastSeenAt: this.dbState.lastSeenAt,
     });
@@ -355,6 +357,8 @@ export class LicenseService implements OnModuleInit {
       raw: trimmed,
       keyring: getKeyring(this.env.LICENSE_MODE),
       machineId: this.machineId.getMachineId(),
+      hostIds: this.machineId.getHostIds(),
+      siteId: this.env.MV_SITE_ID,
       now,
       lastSeenAt: this.dbState.lastSeenAt,
     });
@@ -501,6 +505,7 @@ export class LicenseService implements OnModuleInit {
 
     if (role === 'SUPERADMIN' || role === 'MANAGER') {
       base.machineId = this.machineId.getMachineId();
+      base.hostIds = this.machineId.getHostIds() ?? null;
       base.licenseId = payload?.licenseId ?? this.dbState.lastLicenseId ?? null;
       base.kid = payload?.kid ?? null;
       base.installedAt = this.dbState.installedAt?.toISOString() ?? null;

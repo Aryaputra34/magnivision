@@ -17,7 +17,8 @@ Usage: mvctl [-d <install-dir>] <command> [args]
 Commands:
   status                         Show current version, registry, and container status
   logs [service...]              Follow container logs (--tail=100)
-  machine-id                     Print this server's MagniVision machineId
+  machine-id                     Print this server's MagniVision machineId (v1 licenses)
+  host-ids                       Print this server's host IDs JSON (v2 licenses)
   backup [label]                 Create pg_dump + .env backup in ${MV_DATA_DIR}/backups
   update <vX.Y.Z> [--yes]        Backup DB, pull <vX.Y.Z> + generic models, migrate, and restart
   rollback [vX.Y.Z] [options]    Roll back to previous (or given) version
@@ -162,6 +163,10 @@ case "$CMD" in
 
   machine-id)
     dc exec -T api node dist/cli.js machine-id
+    ;;
+
+  host-ids)
+    dc exec -T api node dist/cli.js host-ids
     ;;
 
   backup)

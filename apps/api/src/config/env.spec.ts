@@ -46,6 +46,7 @@ describe('loadEnv', () => {
       WEBHOOK_ALLOW_LOOPBACK: false,
       LICENSE_FILE: '/data/license/license.lic',
       MACHINE_ID_FILE: '/run/mv-machine/machine-id',
+      HOST_IDS_FILE: '/run/mv-machine/host-ids.json',
       LICENSE_MODE: 'dev',
     });
   });
@@ -67,6 +68,7 @@ describe('loadEnv', () => {
       MEDIAMTX_PLAYBACK_URL: 'http://mediamtx:9996',
       LICENSE_FILE: '/srv/license/site.lic',
       MACHINE_ID_FILE: '/run/custom/machine-id',
+      HOST_IDS_FILE: '/run/custom/host-ids.json',
       LICENSE_MODE: 'prod',
     });
     expect(env).toMatchObject({
@@ -84,6 +86,7 @@ describe('loadEnv', () => {
       MEDIAMTX_PLAYBACK_URL: 'http://mediamtx:9996',
       LICENSE_FILE: '/srv/license/site.lic',
       MACHINE_ID_FILE: '/run/custom/machine-id',
+      HOST_IDS_FILE: '/run/custom/host-ids.json',
       LICENSE_MODE: 'prod',
     });
   });
@@ -207,5 +210,20 @@ describe('loadEnv', () => {
       CAMERA_URL_KEY: randomBytes(16).toString('base64') + 'secret',
     });
     expect(message).not.toMatch(/secret/);
+  });
+});
+
+describe('MV_SITE_ID (license v2 siteId check)', () => {
+  it('is optional and read as the portal site code', () => {
+    expect(loadEnv(required).MV_SITE_ID).toBeUndefined();
+    expect(
+      loadEnv({ ...required, MV_SITE_ID: 'taman-safari' }).MV_SITE_ID,
+    ).toBe('taman-safari');
+  });
+
+  it('refuses a value that is not a site code', () => {
+    expect(() => loadEnv({ ...required, MV_SITE_ID: 'Taman Safari' })).toThrow(
+      /MV_SITE_ID/,
+    );
   });
 });

@@ -6,7 +6,7 @@ import {
   DEV_PRIVATE_KEY_PEM,
   encodeLicense,
   hashMachineFingerprint,
-  type LicensePayload,
+  type LicensePayloadV1,
 } from '@magnivision/license';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -25,7 +25,7 @@ const MACHINE_ID = hashMachineFingerprint({
 const VEHICLE_GATE_SETTINGS = validSettings('vehicle_gate');
 const CASHIER_SETTINGS = validSettings('cashier_presence');
 
-function signDev(overrides: Partial<LicensePayload> = {}): string {
+function signDev(overrides: Partial<LicensePayloadV1> = {}): string {
   return encodeLicense(
     {
       schemaVersion: 1,

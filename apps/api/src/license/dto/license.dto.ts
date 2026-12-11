@@ -19,6 +19,20 @@ export const LICENSE_STATUS_VALUES: LicenseStatus[] = [
 export const LICENSE_TYPE_VALUES: LicenseType[] = ['standard', 'trial'];
 export const LICENSE_MODE_VALUES: LicenseMode[] = ['prod', 'dev'];
 
+/** Per-component SHA-256 host IDs (v2); copied by a technician for offline activation. */
+export class LicenseHostIdsDto {
+  @ApiProperty({ enum: [2] }) v!: 2;
+  @ApiPropertyOptional({ description: 'sha256 of /etc/machine-id' })
+  machineId?: string;
+  @ApiPropertyOptional({ description: 'sha256 of DMI product_uuid' })
+  productUuid?: string;
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'sha256 of each NVIDIA GPU UUID, sorted',
+  })
+  gpus?: string[];
+}
+
 export class LicenseUseCaseUsageDto {
   @ApiProperty() used!: number;
   @ApiProperty() quota!: number;
@@ -125,6 +139,9 @@ export class LicenseViewDto {
   // MANAGER+ metadata
   @ApiPropertyOptional({ type: String })
   machineId?: string;
+
+  @ApiPropertyOptional({ type: LicenseHostIdsDto, nullable: true })
+  hostIds?: LicenseHostIdsDto | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   licenseId?: string | null;

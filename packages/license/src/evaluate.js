@@ -13,12 +13,30 @@ function toEpochMs(value) {
 }
 
 /**
+ * Counts the v2 host component kinds the running host shares with the license:
+ * machineId equal, productUuid equal, any GPU in common (each kind counts once).
+ */
+function countHostMatches(licenseHost, hostIds) {
+  if (!licenseHost || !hostIds || typeof hostIds !== 'object') return 0;
+  let matched = 0;
+  if (licenseHost.machineId && licenseHost.machineId === hostIds.machineId) matched += 1;
+  if (licenseHost.productUuid && licenseHost.productUuid === hostIds.productUuid) matched += 1;
+  if (Array.isArray(licenseHost.gpus) && Array.isArray(hostIds.gpus)) {
+    const hostGpus = new Set(hostIds.gpus);
+    if (licenseHost.gpus.some((g) => hostGpus.has(g))) matched += 1;
+  }
+  return matched;
+}
+
+/**
  * Pure license evaluator combining signature check, host binding, expiry/grace, and anti-rollback clock check.
  */
 function evaluateLicense({
   raw,
   keyring,
   machineId,
+  hostIds,
+  siteId,
   now = new Date(),
   lastSeenAt = null,
   clockSkewToleranceMs = DEFAULT_CLOCK_SKEW_TOLERANCE_MS,
@@ -78,7 +96,32 @@ function evaluateLicense({
     };
   }
 
-  if (payload.machineId !== '*' && payload.machineId !== machineId) {
+  if (payload.schemaVersion === 2) {
+    if (countHostMatches(payload.host, hostIds) < payload.host.minMatch) {
+      return {
+        status: 'MACHINE_MISMATCH',
+        active: false,
+        clockTampered: false,
+        expiringSoon: false,
+        daysRemaining,
+        graceEndsAt,
+        reason: 'host_mismatch',
+        payload,
+      };
+    }
+    if (typeof siteId === 'string' && siteId !== '' && siteId !== payload.siteId) {
+      return {
+        status: 'INVALID',
+        active: false,
+        clockTampered: false,
+        expiringSoon: false,
+        daysRemaining,
+        graceEndsAt,
+        reason: 'site_mismatch',
+        payload,
+      };
+    }
+  } else if (payload.machineId !== '*' && payload.machineId !== machineId) {
     return {
       status: 'MACHINE_MISMATCH',
       active: false,
@@ -145,5 +188,6 @@ function evaluateLicense({
 module.exports = {
   EXPIRING_SOON_DAYS,
   DEFAULT_CLOCK_SKEW_TOLERANCE_MS,
+  countHostMatches,
   evaluateLicense,
 };

@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { readHostFingerprintFiles } from '@magnivision/license';
+import { readHostFingerprintFiles, readHostIdsV2 } from '@magnivision/license';
 import { PrismaPg } from '@prisma/adapter-pg';
 import Redis from 'ioredis';
 import { normalizeUsername } from './auth/auth.service';
@@ -73,8 +73,9 @@ const USAGE = [
   '       MV_ADMIN_PASSWORD=... node dist/cli.js reset-password --username <u>',
   '       MV_DEMO=on DEMO_PASSWORD=... node dist/cli.js demo-seed',
   '       node dist/cli.js demo-feed [--backfill-days N]',
-  '       node dist/cli.js write-machine-id [--out <path>] [--machine-id-path <path>] [--product-uuid-path <path>]',
+  '       node dist/cli.js write-machine-id [--out <path>] [--host-ids-out <path>] [--machine-id-path <path>] [--product-uuid-path <path>] [--nvidia-gpus-dir <path>]',
   '       node dist/cli.js machine-id [--file <path>]',
+  '       node dist/cli.js host-ids [--file <path>]',
 ].join('\n');
 
 async function createSuperadminCommand(
@@ -252,16 +253,36 @@ async function demoFeedCommand(
   }
 }
 
+/** Writes `content` to `outPath` through a temp file and rename, world-readable for the non-root API. */
+function writeFileAtomic(outPath: string, content: string): void {
+  mkdirSync(dirname(outPath), { recursive: true });
+  const tmpPath = `${outPath}.tmp.${process.pid}`;
+  writeFileSync(tmpPath, content, { encoding: 'utf8', mode: 0o644 });
+  try {
+    chmodSync(tmpPath, 0o644);
+  } catch {
+    // chmod may be a no-op on Windows
+  }
+  renameSync(tmpPath, outPath);
+}
+
 /**
  * Runs inside the root `machine-id-init` container on Linux to hash read-only host identity files
- * (`/etc/machine-id`, `/sys/class/dmi/id/product_uuid`) and write the SHA-256 hex for the non-root API.
+ * (`/etc/machine-id`, `/sys/class/dmi/id/product_uuid`, NVIDIA GPU UUIDs) for the non-root API:
+ * the legacy v1 SHA-256 machineId and the v2 per-component host IDs (host-ids.json).
  */
 function writeMachineIdCommand(args: string[], env: NodeJS.ProcessEnv): number {
   const outPath =
     arg(args, '--out') ?? env.MACHINE_ID_FILE ?? '/run/mv-machine/machine-id';
+  const hostIdsOutPath =
+    arg(args, '--host-ids-out') ??
+    env.HOST_IDS_FILE ??
+    '/run/mv-machine/host-ids.json';
   const machineIdPath = arg(args, '--machine-id-path') ?? '/host/machine-id';
   const productUuidPath =
     arg(args, '--product-uuid-path') ?? '/host/product-uuid';
+  const nvidiaGpusDir =
+    arg(args, '--nvidia-gpus-dir') ?? '/host/proc-driver/nvidia/gpus';
 
   const fingerprint = readHostFingerprintFiles({
     machineIdPath,
@@ -274,22 +295,63 @@ function writeMachineIdCommand(args: string[], env: NodeJS.ProcessEnv): number {
     return 1;
   }
 
-  mkdirSync(dirname(outPath), { recursive: true });
-  const tmpPath = `${outPath}.tmp.${process.pid}`;
-  writeFileSync(tmpPath, `${fingerprint.machineId}\n`, {
-    encoding: 'utf8',
-    mode: 0o644,
-  });
-  try {
-    chmodSync(tmpPath, 0o644);
-  } catch {
-    // chmod may be a no-op on Windows
-  }
-  renameSync(tmpPath, outPath);
+  writeFileAtomic(outPath, `${fingerprint.machineId}\n`);
   console.log(
     `write-machine-id: wrote ${outPath} (sources: ${fingerprint.sources.join(', ')})`,
   );
+
+  const hostIds = readHostIdsV2({
+    machineIdPath,
+    productUuidPath,
+    nvidiaGpusDir,
+  });
+  if (!hostIds) {
+    // e.g. only a placeholder product_uuid: v1 still works, v2 licenses cannot bind to this host
+    console.error(
+      `write-machine-id: no usable v2 host component; ${hostIdsOutPath} not written`,
+    );
+    return 0;
+  }
+  writeFileAtomic(hostIdsOutPath, `${JSON.stringify(hostIds)}\n`);
+  const components = [
+    hostIds.machineId ? 'machine-id' : null,
+    hostIds.productUuid ? 'product-uuid' : null,
+    hostIds.gpus ? `gpu x${hostIds.gpus.length}` : null,
+  ].filter(Boolean);
+  console.log(
+    `write-machine-id: wrote ${hostIdsOutPath} (components: ${components.join(', ')})`,
+  );
   return 0;
+}
+
+/** Prints this host's v2 host IDs JSON (from HOST_IDS_FILE or directly from host identity files). */
+function hostIdsCommand(args: string[], env: NodeJS.ProcessEnv): number {
+  const filePath =
+    arg(args, '--file') ?? env.HOST_IDS_FILE ?? '/run/mv-machine/host-ids.json';
+  try {
+    const value = readFileSync(filePath, 'utf8').trim();
+    if (value) {
+      console.log(value);
+      return 0;
+    }
+  } catch {
+    // fall through to direct host probe
+  }
+
+  const hostIds = readHostIdsV2({
+    machineIdPath: '/etc/machine-id',
+    productUuidPath: '/sys/class/dmi/id/product_uuid',
+    nvidiaGpusDir: '/proc/driver/nvidia/gpus',
+  });
+  if (hostIds) {
+    console.log(JSON.stringify(hostIds));
+    return 0;
+  }
+
+  console.error(
+    `host-ids: not found at ${filePath} and host identity files are unavailable`,
+  );
+  return 1;
 }
 
 /** Prints the active host machineId (from MACHINE_ID_FILE or directly from host identity files). */
@@ -340,6 +402,8 @@ export async function runCli(
       return writeMachineIdCommand(rest, env);
     case 'machine-id':
       return machineIdCommand(rest, env);
+    case 'host-ids':
+      return hostIdsCommand(rest, env);
     default:
       console.error(USAGE);
       return 1;

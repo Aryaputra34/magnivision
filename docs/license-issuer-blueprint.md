@@ -40,6 +40,10 @@ out/
 
 ## 2. Token Format Contract (`mv1`)
 
+> **License format v2** (`schemaVersion: 2`, bound to a site and to per-component host IDs instead of one
+> `machineId`) is specified in [`license-v2.md`](./license-v2.md). The token envelope and signing below are
+> the same for both versions; v1 stays valid.
+
 Must stay 100% compatible with `packages/license/src/codec.js`:
 - Payload JSON object with:
   - `schemaVersion`: `1`
